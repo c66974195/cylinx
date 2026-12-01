@@ -1,0 +1,59 @@
+# ============================================================
+# Cylinx · 根目录 .gitignore
+# 只提交源码、配置、文档源文件与打包资源（图标等）
+# ============================================================
+
+# ---------- 系统 / 编辑器文件 ----------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+*.swp
+*~
+.idea
+
+# ---------- 依赖 ----------
+node_modules/
+
+# ---------- 构建产物 ----------
+dist/
+dist-electron/
+out/
+build-cache/
+*.tsbuildinfo
+
+# 旧版 / 散落的构建产物（历史遗留在工程根目录）
+main.js
+index-*.css
+index-*.js
+
+# ---------- 打包产物 ----------
+release/
+*.dmg
+*.exe
+*.blockmap
+*.app/
+
+# ---------- 测试 / 运行时数据 ----------
+.data/
+coverage/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ---------- 文档生成中间产物 ----------
+output/
+
+# ---------- 环境变量 / 密钥 ----------
+.env
+.env.*
+!.env.example
+
+# ---------- DeepSeek Harness / AI 工具产生的非代码文件 ----------
+.workbuddy/
+*.workbuddy
+.dsh/

@@ -1,0 +1,2565 @@
+import { create } from 'zustand'
+import { api } from './api'
+import { hasAiKey, isContinueCommand, buildContinuePrompt } from './util'
+import { extractSuggestedSql } from './sqlExtract'
+import { normalizeDbType, isSqlConn, looksLikeDirectCommand } from './connType'
+import { newRunId, mergeStep, lastRunId, TASK_DONE_TEXT } from './agentSteps'
+import {
+  isSingleTableQuery, extractSingleTable, matchColumns, coerceValue,
+  buildUpdatePlan, buildInsertSql, buildDeleteSql, errorColumn,
+  selectColumnNames, deriveDraftColumns,
+  type MatchedColumn
+} from '../electron/rowEdit'
+import { extractReferencedTables } from '../electron/sqlDiagnose'
+import { splitSqlStatements } from '../electron/sqlSplit'
+import { validateSqlScript } from '../electron/sqlValidate'
+import type {
+  ConnectionProfile,
+  QueryResult,
+  TableInfo,
+  AgentStep,
+  PendingAction,
+  AiConfig,
+  ModelConfig,
+  ModelList,
+  TokenUsage,
+  TableSchema,
+  Attachment,
+  ThemeMode,
+  SortSpec
+} from './types'
+import { FREE_MODEL_BASE_URL, FREE_MODEL_GROUP, WORKBUDDY_CN_BASE_URL, WORKBUDDY_GLOBAL_BASE_URL } from './types'
+
+/** 主题持久化键名与应用入口的 data-theme 属性 */
+const THEME_KEY = 'cylinx:theme'
+
+function loadTheme(): ThemeMode {
+  try {
+    return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
+  } catch {
+    return 'dark'
+  }
+}
+
+function applyTheme(t: ThemeMode) {
+  try {
+    document.documentElement.setAttribute('data-theme', t)
+  } catch {
+    /* 非浏览器环境（测试）忽略 */
+  }
+}
+
+/** 工作区标签：一个标签内同时承载 AI 对话与结果展示，侧栏与数据库连接共用 */
+export interface WorkspaceTab {
+  id: string
+  title: string
+}
+
+/**
+ * 数据展示区的查询结果标签：每次执行查询产生一个，可独立关闭。
+ * 每个标签保存自己的一套结果状态（结果集 / SQL / 分页 / 排序 / 行编辑），
+ * 互不影响；全局 result* 字段始终是当前活动标签的「投影」。
+ */
+export interface ResultTab {
+  id: string
+  /** 标签标题：SQL 摘要 */
+  title: string
+  sql: string | null
+  result: QueryResult | null
+  resultError: string | null
+  resultSql: string | null
+  page: number
+  total: number
+  totalPages: number
+  paged: boolean
+  sort: SortSpec | null
+  editable: EditableState | null
+  /** 该标签是否正在执行查询（用于显示「数据查询中…」，并发时各标签独立） */
+  running: boolean
+  /** 冻结在左侧的列（含当前列及其前面所有列）；与 frozenRight 互斥 */
+  frozenLeft: string[]
+  /** 冻结在右侧的列（含当前列及其后面所有列） */
+  frozenRight: string[]
+}
+
+/** 结果标签的初始值（新查询标签：空结果） */
+function emptyResultTab(id: string, title: string, sql: string | null): ResultTab {
+  return {
+    id,
+    title,
+    sql,
+    result: null,
+    resultError: null,
+    resultSql: null,
+    page: 1,
+    total: 0,
+    totalPages: 1,
+    paged: false,
+    sort: null,
+    editable: null,
+    running: false,
+    frozenLeft: [],
+    frozenRight: []
+  }
+}
+
+/** 生成结果标签 id（时间戳 + 随机后缀，够用且无额外依赖） */
+function newResultTabId(): string {
+  return `rt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+/** 单个标签的完整工作区快照；切换标签时整体换入/换出，各标签互不干扰 */
+export interface WorkspaceSnapshot {
+  editorValue: string
+  result: QueryResult | null
+  resultError: string | null
+  resultSql: string | null
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
+  paged: boolean
+  /** 表头排序状态（对全部数据排序）；null 为默认顺序 */
+  sort: SortSpec | null
+  /** 结果表手动调整过的列宽（按列名保存，单位 px）；未设置的列保持自动宽度 */
+  columnWidths: Record<string, number>
+  editable: EditableState | null
+  /** 数据展示区的查询结果标签（随工作区一起保存/恢复） */
+  resultTabs: ResultTab[]
+  activeResultTabId: string | null
+  aiSteps: AgentStep[]
+  aiAnswer: string
+  /** 用户确认执行过的 SQL（结果汇总展示） */
+  aiConfirmedSqls: string[]
+  aiSuccess: boolean
+  aiPending: PendingAction | null
+  aiLastSql: string | null
+  aiData: { columns: string[]; rows: any[] } | null
+  aiError: string | null
+  aiUsage: TokenUsage | null
+  aiFinishedAt: number | null
+  aiRequest: string | null
+  /** 本次任务命中缓存的模型调用轮数（命中即未调用大模型） */
+  aiCacheHits: number
+  /** 本次任务的模型调用总轮数（命中 + 真实调用） */
+  aiTotalCalls: number
+  aiErrorAnalysis: AiErrorAnalysis | null
+  historyVersion: number
+}
+
+interface PersistedWorkspace {
+  tabs: WorkspaceTab[]
+  activeId: string
+  snapshots: Record<string, WorkspaceSnapshot>
+}
+
+type StoreSet = (partial: Partial<State> | ((s: State) => Partial<State>)) => void
+
+const workspaceKey = (connId: string) => `cylinx:workspace:${connId}`
+
+function emptyWorkspaceSnapshot(): WorkspaceSnapshot {
+  return {
+    editorValue: 'SELECT 1;',
+    result: null,
+    resultError: null,
+    resultSql: null,
+    page: 1,
+    pageSize: 100,
+    total: 0,
+    totalPages: 1,
+    paged: false,
+    sort: null,
+    columnWidths: {},
+    editable: null,
+    resultTabs: [],
+    activeResultTabId: null,
+    aiSteps: [],
+    aiAnswer: '',
+    aiConfirmedSqls: [],
+    aiSuccess: false,
+    aiPending: null,
+    aiLastSql: null,
+    aiData: null,
+    aiError: null,
+    aiUsage: null,
+    aiFinishedAt: null,
+    aiRequest: null,
+    aiCacheHits: 0,
+    aiTotalCalls: 0,
+    aiErrorAnalysis: null,
+    historyVersion: 0
+  }
+}
+
+function snapshotWorkspace(s: State): WorkspaceSnapshot {
+  return {
+    editorValue: s.editorValue,
+    result: s.result,
+    resultError: s.resultError,
+    resultSql: s.resultSql,
+    page: s.page,
+    pageSize: s.pageSize,
+    total: s.total,
+    totalPages: s.totalPages,
+    paged: s.paged,
+    sort: s.sort,
+    columnWidths: s.columnWidths,
+    editable: s.editable,
+    resultTabs: s.resultTabs,
+    activeResultTabId: s.activeResultTabId,
+    aiSteps: s.aiSteps,
+    aiAnswer: s.aiAnswer,
+    aiConfirmedSqls: s.aiConfirmedSqls,
+    aiSuccess: s.aiSuccess,
+    aiPending: s.aiPending,
+    aiLastSql: s.aiLastSql,
+    aiData: s.aiData,
+    aiError: s.aiError,
+    aiUsage: s.aiUsage,
+    aiFinishedAt: s.aiFinishedAt,
+    aiRequest: s.aiRequest,
+    aiCacheHits: s.aiCacheHits,
+    aiTotalCalls: s.aiTotalCalls,
+    aiErrorAnalysis: s.aiErrorAnalysis,
+    historyVersion: s.historyVersion
+  }
+}
+
+/** 把快照灌回全局状态：运行态属于应用整体，切回时一律复位 */
+function applyWorkspaceSnapshot(snap: WorkspaceSnapshot): Partial<State> {
+  const e = snap.editable
+  return {
+    ...snap,
+      chatScrollLocked: false,
+  aiRunning: false,
+    runningSql: false,
+    editable: e ? { ...e, saving: false, activeRow: null, focus: null } : null,
+    historyVersion: (snap.historyVersion || 0) + 1
+  }
+}
+
+function loadPersistedWorkspace(connId: string): PersistedWorkspace | null {
+  try {
+    const raw = localStorage.getItem(workspaceKey(connId))
+    if (!raw) return null
+    const p = JSON.parse(raw)
+    if (!Array.isArray(p.tabs) || !p.tabs.length) return null
+    if (!p.tabs.every((t: any) => t && typeof t.id === 'string' && typeof t.title === 'string')) return null
+    const snapshots = p.snapshots && typeof p.snapshots === 'object' ? p.snapshots : {}
+    return {
+      tabs: p.tabs,
+      activeId: typeof p.activeId === 'string' ? p.activeId : p.tabs[0].id,
+      snapshots
+    }
+  } catch {
+    return null
+  }
+}
+
+function savePersistedWorkspace(
+  connId: string,
+  tabs: WorkspaceTab[],
+  activeId: string,
+  snapshots: Record<string, WorkspaceSnapshot>
+) {
+  try {
+    // 与会话快照一致：结果集最多留存 200 行，避免 localStorage 被大表撑爆
+    const slim: Record<string, WorkspaceSnapshot> = {}
+    for (const [id, snap] of Object.entries(snapshots)) {
+      const copy = { ...snap }
+      if (copy.result?.rows && copy.result.rows.length > 200) {
+        copy.result = { ...copy.result, rows: copy.result.rows.slice(0, 200) }
+      }
+      if (copy.aiData?.rows && copy.aiData.rows.length > 200) {
+        copy.aiData = { ...copy.aiData, rows: copy.aiData.rows.slice(0, 200) }
+      }
+      slim[id] = copy
+    }
+    localStorage.setItem(workspaceKey(connId), JSON.stringify({ tabs, activeId, snapshots: slim }))
+  } catch {
+    /* 存储不可用忽略，本次会话仍可用 */
+  }
+}
+
+/** 把当前全局状态存入活动标签的快照（不落盘，落盘由 persistWorkspace 统一做） */
+function captureActiveTab(set: StoreSet, get: () => State) {
+  const s = get()
+  const id = s.activeWorkspaceTabId
+  if (!id) return
+  set({ workspaceSnapshots: { ...s.workspaceSnapshots, [id]: snapshotWorkspace(s) } })
+}
+
+function persistWorkspace(get: () => State) {
+  const s = get()
+  if (!s.activeConn) return
+  savePersistedWorkspace(s.activeConn.id, s.workspaceTabs, s.activeWorkspaceTabId, s.workspaceSnapshots)
+}
+
+/**
+ * 连接/重连后初始化标签：优先恢复该连接持久化的标签与快照。
+ * 当前全局状态来自会话历史（即上次离开时的活动标签），用它覆盖活动标签快照，
+ * 避免本地存储里的旧副本盖掉最新对话。
+ */
+function initWorkspace(set: StoreSet, get: () => State) {
+  const s = get()
+  const conn = s.activeConn
+  if (!conn) return
+  const loaded = loadPersistedWorkspace(conn.id)
+  if (loaded && loaded.tabs.length) {
+    const activeId = loaded.tabs.some((t) => t.id === loaded.activeId)
+      ? loaded.activeId
+      : loaded.tabs[0].id
+    // 活动内容以会话历史为准，但列宽只存在工作区快照里：先从本地快照取回，
+    // 再用它覆盖当前快照，避免 initWorkspace 用空列宽把持久化结果冲掉。
+    const savedWidths = loaded.snapshots[activeId]?.columnWidths
+    const current = savedWidths ? { ...s, columnWidths: savedWidths } : s
+    set({
+      columnWidths: current.columnWidths,
+      workspaceTabs: loaded.tabs,
+      activeWorkspaceTabId: activeId,
+      workspaceSnapshots: { ...loaded.snapshots, [activeId]: snapshotWorkspace(current) }
+    })
+  } else {
+    const id = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    set({
+      workspaceTabs: [{ id, title: '会话 1' }],
+      activeWorkspaceTabId: id,
+      workspaceSnapshots: { [id]: snapshotWorkspace(s) }
+    })
+  }
+  persistWorkspace(get)
+}
+
+/** AI 错误分析结果（含可选的建议 SQL，可一键执行） */
+export interface AiErrorAnalysis {
+  sql: string
+  analysis: string
+}
+
+/** 单表查询结果的可编辑行（rid 为渲染层临时标识，不是数据库主键） */
+export interface EditableRow {
+  rid: string
+  isNew: boolean
+  /** 当前显示值（含未保存的编辑） */
+  values: Record<string, any>
+  /** 从数据库读取时的原始值（新增行为 null） */
+  original: Record<string, any> | null
+  /** 已修改但尚未保存成功的列 */
+  dirty: Record<string, any>
+}
+
+/** 结果集行编辑的整页状态 */
+export interface EditableState {
+  table: string
+  schema: TableSchema | null
+  matched: MatchedColumn[]
+  rows: EditableRow[]
+  selected: string[]
+  /** 需要定位的单元格：edit=进入编辑态（新增行），error=仅高亮出错格（不再自动编辑） */
+  focus: { rid: string; column: string; kind: 'edit' | 'error' } | null
+  /** 当前正在编辑/聚焦的数据行；焦点离开整行时才提交这一行 */
+  activeRow: string | null
+  /** 每个失败行的错误信息与出错列 */
+  errors: Record<string, { column: string; message: string }>
+  saving: boolean
+  /** 非空时表示当前结果不可编辑，界面显示原因并隐藏编辑按钮 */
+  unsupported: string | null
+}
+
+interface State {
+  // 连接
+  connections: ConnectionProfile[]
+  activeConn: ConnectionProfile | null
+  connecting: boolean
+  /** 当前正在编辑/重连的连接（用于连接弹窗预填） */
+  editingConn: ConnectionProfile | null
+  /** 连接弹窗的错误提示（如缓存密码失效时的回退提示） */
+  connErr: string
+  // schema
+  tables: string[]
+  /** 连接未指定默认库时，可打开的数据库列表 */
+  databases: string[]
+  /** 是否需要先选择数据库（未指定默认库时为 true） */
+  dbPickerOpen: boolean
+  schemaDetail: { table: string; columns: { name: string; comment: string }[] }[]
+  selectedTable: string | null
+  tableInfo: TableInfo | null
+  // 编辑器与结果
+  editorValue: string
+  result: QueryResult | null
+  resultError: string | null
+  /** 结果区顶部错误摘要（执行/AI 失败时显示；旧结果保留并标记失效） */
+  resultBannerError: string | null
+  /** 当前结果是否为「失败时保留的上一结果」（已失效） */
+  resultStale: boolean
+  runningSql: boolean
+  // 结果集分页（数据库层分页，仅当前页数据到达渲染进程）
+  /** 产生当前结果的原始 SQL（翻页时复用；分页改写只在主进程内部进行） */
+  resultSql: string | null
+  /** 当前页码（1 基） */
+  page: number
+  /** 每页条数（默认 100） */
+  pageSize: number
+  /** 总行数（来自 COUNT；-1 表示统计失败/未知） */
+  total: number
+  /** 总页数（-1 表示总行数未知） */
+  totalPages: number
+  /** 当前结果是否走了数据库层分页 */
+  paged: boolean
+  /** 表头排序状态（对全部数据排序，由主进程注入 ORDER BY）；null 为默认顺序 */
+  sort: SortSpec | null
+  /** 结果表手动调整过的列宽（按列名保存，单位 px）；未设置的列保持自动宽度 */
+  columnWidths: Record<string, number>
+  /** 单表查询结果的行编辑状态；null 表示当前结果不可编辑 */
+  editable: EditableState | null
+  /** 数据展示区的查询结果标签（每次执行查询产生一个，可独立关闭） */
+  resultTabs: ResultTab[]
+  activeResultTabId: string | null
+  /** 结果标签序号：标签统一命名为「查询 1、查询 2…」，随新建递增 */
+  resultTabSeq: number
+  /** 恢复工作区快照期间抑制「结果字段 → 当前结果标签」的自动同步 */
+  restoringResult: boolean
+  // AI
+  models: ModelConfig[]
+  activeModelId: string
+  /** 当前选中模型对应的 AiConfig（供执行调用） */
+  aiConfig: AiConfig
+  /** 滚动锁：查询执行期间为 true，AI 对话区不自动滚动（保持用户当前查看位置） */
+  chatScrollLocked: boolean
+  aiRunning: boolean
+  /** 最近一次任务是否成功结束（待确认写操作、失败、停止、进行中均为 false） */
+  aiSuccess: boolean
+  aiSteps: AgentStep[]
+  aiAnswer: string
+  /** 用户确认执行过的 SQL（结果汇总展示） */
+  aiConfirmedSqls: string[]
+  aiPending: PendingAction | null
+  /** 最近一组任务实际执行的 SQL（多次 INSERT 累积，供「删除刚刚插入的数据」精确定位） */
+  recentSqls: string[]
+  aiLastSql: string | null
+  aiData: { columns: string[]; rows: any[] } | null
+  aiError: string | null
+  /** 本次任务的 token 用量（模型不返回时为 null） */
+  aiUsage: TokenUsage | null
+  /** 本次任务完成时间戳（毫秒） */
+  aiFinishedAt: number | null
+  /** 触发当前结果的用户请求（供「重新执行」复用） */
+  aiRequest: string | null
+  /** 本次任务命中缓存的模型调用轮数（命中即未调用大模型） */
+  aiCacheHits: number
+  /** 本次任务的模型调用总轮数（命中 + 真实调用） */
+  aiTotalCalls: number
+  /** 历史恢复版本号：每次 loadAiHistory 成功后 +1，供对话面板强制滚动到最新 */
+  historyVersion: number
+  /** AI 错误分析（含建议 SQL，可“立即执行”） */
+  aiErrorAnalysis: AiErrorAnalysis | null
+  // UI
+  showConnModal: boolean
+  showModelModal: boolean
+  editingModelId: string | null
+  /** 已知目录（含暂时没有模型的目录），用于下拉展示空目录与按目录刷新 */
+  knownGroups: Array<{ name: string; kind: 'free' | 'workbuddy'; accountId?: string }>
+  /** 各 WorkBuddy 账号的积分余量（按需拉取并缓存） */
+  credits: Record<string, { total: number; expiringSoon: number; nickname?: string; loading?: boolean; error?: string }>
+  /** 界面主题：dark/light，切换即时生效并持久化 */
+  theme: ThemeMode
+  // 工作区标签（右侧 AI + 结果面板）
+  workspaceTabs: WorkspaceTab[]
+  activeWorkspaceTabId: string
+  workspaceSnapshots: Record<string, WorkspaceSnapshot>
+
+  // actions
+  loadConnections: () => Promise<void>
+  connect: (profile: ConnectionProfile, remember?: boolean) => Promise<void>
+  connectSaved: (profile: ConnectionProfile) => Promise<void>
+  openConnectModal: (target?: ConnectionProfile | null, err?: string) => void
+  disconnect: () => Promise<void>
+  deleteConnection: (id: string) => Promise<void>
+  refreshTables: () => Promise<void>
+  /** 加载连接下可打开的数据库列表 */
+  loadDatabases: () => Promise<void>
+  /** 选择要打开的数据库，随后加载该库的表 */
+  selectDatabase: (database: string) => Promise<void>
+  selectTable: (table: string | null) => Promise<void>
+  /** 双击表名：自动查询该表全部数据（SELECT *，不带 LIMIT） */
+  queryTableAll: (table: string) => Promise<void>
+  /** 读取表的完整结构（编辑表/转存 SQL） */
+  getTableSchema: (table: string) => Promise<TableSchema | null>
+  /** 重命名表，成功后刷新表列表 */
+  renameTable: (table: string, newName: string) => Promise<{ ok: boolean; error?: string }>
+  /** 应用表结构变更（执行前后的结构差异），成功后刷新 */
+  applyTableSchema: (
+    table: string,
+    before: TableSchema,
+    after: TableSchema
+  ) => Promise<{ ok: boolean; error?: string }>
+  /** 转存 SQL：structure=仅结构；structure-data=结构+数据；data=仅数据 */
+  exportTableSql: (
+    table: string,
+    mode?: 'structure' | 'structure-data' | 'data'
+  ) => Promise<{ ok: boolean; sql?: string; rowCount?: number; error?: string }>
+  /** 转存 SQL 预览（限量行，快速展示） */
+  previewTableExport: (
+    table: string,
+    mode?: 'structure' | 'structure-data' | 'data'
+  ) => Promise<{
+    ok: boolean
+    sql?: string
+    rowCount?: number
+    totalRows?: number
+    hasMore?: boolean
+    error?: string
+  }>
+  /** 保存完整转存 SQL：主进程弹另存为并分批写文件 */
+  saveTableSqlFile: (
+    table: string,
+    mode?: 'structure' | 'structure-data' | 'data',
+    defaultFilename?: string
+  ) => Promise<{ ok: boolean; saved?: boolean; path?: string; rowCount?: number; error?: string }>
+  setEditorValue: (v: string) => void
+  submitCommand: (text: string, attachments?: Attachment[]) => Promise<void>
+  executeSql: (sql: string, runId?: string, opts?: { tabId?: string }) => Promise<string | null>
+  /** 执行 AI 错误分析给出的建议 SQL（“立即执行”按钮） */
+  executeAnalyzedSql: () => Promise<void>
+  /** 跳到结果集指定页（复用产生当前结果的原始 SQL，走数据库层分页） */
+  goToPage: (page: number) => Promise<void>
+  /** 数据展示区：新建一个查询结果标签（每次执行查询产生），返回新标签 id */
+  openResultTab: (sql?: string | null) => string
+  /** 数据展示区：局部更新某个结果标签的字段（并发查询各写各的标签） */
+  patchResultTab: (id: string, patch: Partial<ResultTab>) => void
+  /** 重命名结果标签（空名称保持原名称） */
+  renameResultTab: (id: string, title: string) => void
+  /** 数据展示区：切换到指定结果标签 */
+  selectResultTab: (id: string) => void
+  /** 数据展示区：关闭指定结果标签 */
+  closeResultTab: (id: string) => void
+  closeResultTabs: (ids: string[]) => void
+  /** 重新执行当前查询 SQL 刷新结果（删除数据后保持表格与数据库一致） */
+  refreshResult: (force?: boolean) => Promise<void>
+  /** 修改每页条数并回到第一页 */
+  setPageSize: (size: number) => Promise<void>
+  /** 表头排序：对全部数据按列升/降序重新取第 1 页；传 null 移除排序恢复默认 */
+  setSort: (sort: SortSpec | null) => Promise<void>
+  /** 手动调整结果表列宽；width 传 null 表示恢复自动宽度 */
+  setColumnWidth: (column: string, width: number | null) => void
+  /** 重新识别当前结果是否单表查询并加载表结构（执行/翻页后自动调用） */
+  syncEditable: () => Promise<void>
+  /** 标记当前聚焦的数据行 */
+  setEditableActiveRow: (rid: string) => void
+  /** 输入过程中实时更新草稿（dirty），使「放弃更改」立即可用；不触发保存 */
+  updateCellDraft: (rid: string, column: string, value: string) => void
+  /** 取消单元格编辑：把值还原为数据库原值（Escape） */
+  cancelCellEdit: (rid: string, column: string) => void
+  /** 焦点离开整行时提交：一次性保存该行所有修改，失败时保留错误与草稿 */
+  commitRow: (rid: string) => Promise<void>
+  /** 在末尾新增一行并聚焦首个可编辑单元格 */
+  addEditableRow: () => void
+  toggleRowSelected: (rid: string) => void
+  toggleAllSelected: () => void
+  /** 批量删除勾选行，逐行执行后刷新当前页 */
+  deleteSelectedRows: () => Promise<void>
+  /** 放弃所有新增/删除/修改，重新查询当前页 */
+  discardEdits: () => Promise<void>
+  runAgentTask: (request: string, runId?: string, attachments?: Attachment[]) => Promise<void>
+  loadModels: () => Promise<void>
+  setActiveModel: (id: string) => Promise<void>
+  saveModels: (list: ModelList) => Promise<void>
+  approveAi: () => Promise<void>
+  /** 多条写操作逐条确认：runToolCallIds 为要执行的 toolCallId 集合 */
+  approveAiSelected: (runToolCallIds: string[]) => Promise<void>
+  /** 多表批量操作：勾选表后一次生成 SQL 并执行 */
+  approveTableBatch: (operation: 'truncate' | 'delete' | 'drop', tables: string[]) => Promise<void>
+  cancelAi: () => void
+  /** 手动停止当前正在执行的 SQL 查询 / AI 任务 / 写操作确认执行 */
+  stopExecution: () => Promise<void>
+  resetAi: () => Promise<void>
+  clearAi: () => void
+  /** 把当前连接的 AI 对话流持久化到磁盘（渲染层持有展示流，主进程持有 agent 历史） */
+  persistAi: () => Promise<void>
+  /** 重连时恢复该连接的 AI 对话流 */
+  loadAiHistory: (connId: string) => Promise<void>
+  setShowConnModal: (v: boolean) => void
+  setShowModelModal: (v: boolean) => void
+  openModelModalForEdit: (id: string) => void
+  /** 启动时自动导入免费模型 + 全部 WorkBuddy 账号，返回目录清单 */
+  autoImportChannels: () => Promise<{
+    free: { name: string; count: number }
+    workbuddy: Array<{ accountId: string; nickname: string; domain: string; name: string; count: number }>
+  }>
+  /** 刷新「Our Free Model」目录（只影响该目录） */
+  refreshFreeModels: () => Promise<{ added: number; name: string; count: number }>
+  /** 刷新单个 WorkBuddy 账号目录（只影响该账号的目录） */
+  refreshWorkbuddyAccount: (accountId: string) => Promise<{
+    added: number
+    name: string
+    accountId: string
+    nickname: string
+    domain: string
+    count: number
+  }>
+  /** 按需读取某 WorkBuddy 账号的积分余量（有缓存不重复请求） */
+  loadCredits: (accountId: string) => Promise<void>
+  /** 切换界面主题：即时写入 data-theme 并持久化 */
+  setTheme: (t: ThemeMode) => void
+  /** 新增工作区标签（新标签拥有独立的空白 AI 对话与结果区） */
+  addWorkspaceTab: () => Promise<void>
+  /** 删除工作区标签；删掉最后一个时改为清空该标签，右侧始终保留一个工作区 */
+  removeWorkspaceTab: (id: string) => Promise<void>
+  /** 批量关闭标签（右键菜单：关闭其它/左侧/右侧/全部） */
+  closeWorkspaceTabs: (ids: string[]) => Promise<void>
+  /** 切换标签：先把当前状态存入快照，再把目标标签快照灌回 */
+  selectWorkspaceTab: (id: string) => Promise<void>
+  /** 重命名标签（双击标签标题） */
+  renameWorkspaceTab: (id: string, title: string) => void
+}
+
+/** 更新已知目录列表：同名同账号的目录原位替换，新目录追加到末尾（避免刷新后顺序跳动） */
+function upsertGroup(
+  list: Array<{ name: string; kind: 'free' | 'workbuddy'; accountId?: string }>,
+  next: { name: string; kind: 'free' | 'workbuddy'; accountId?: string }
+): Array<{ name: string; kind: 'free' | 'workbuddy'; accountId?: string }> {
+  const idx = list.findIndex(
+    (g) => g.name === next.name && g.kind === next.kind && g.accountId === next.accountId
+  )
+  if (idx >= 0) {
+    const copy = list.slice()
+    copy[idx] = next
+    return copy
+  }
+  return [...list, next]
+}
+
+/** 从选中的模型构造 AiConfig */
+function llmFromModel(m: ModelConfig | undefined): AiConfig {
+  return {
+    apiKey: m?.apiKey || '',
+    baseURL: m?.baseURL || '',
+    model: m?.model || '',
+    maxOutput: m?.maxOutput
+  }
+}
+
+/** 当前选中模型的上下文窗口（token）；缺省 undefined，由主进程回退到默认值 */
+function contextWindowOf(s: State): number | undefined {
+  const m = s.models.find((x) => x.id === s.activeModelId)
+  return m && typeof m.contextWindow === 'number' && m.contextWindow > 0
+    ? m.contextWindow
+    : undefined
+}
+
+/** 已被手动停止的执行是否已向界面播报，避免重复提示（以 SQL/请求文本为键） */
+const stoppedNotified = new Set<string>()
+
+/**
+ * 非查询（写）操作执行后，决定是否更新右侧数据展示区：
+ * - 写操作涉及的表 与 当前结果集涉及的表【无交集】→ 保留原结果（不清空）
+ * - 有交集 → 用写操作结果替换（让用户看到受影响的最新状态）
+ * currentSqls 是「当前结果集可能对应的 SQL」候选（直接执行的 SQL、AI 任务最后执行的 SQL），
+ * 任一能解析出表即可用于判断交集。
+ */
+function shouldReplaceResultOnWrite(
+  currentResult: QueryResult | null,
+  currentSqls: Array<string | null | undefined>,
+  writeSqls: string[]
+): boolean {
+  if (!currentResult?.hasResult) return true // 当前没有可保留的结果集
+  const resultTables = new Set<string>()
+  for (const sql of currentSqls) {
+    if (!sql) continue
+    for (const t of extractReferencedTables(sql)) resultTables.add(t.toLowerCase())
+  }
+  if (resultTables.size === 0) return true // 解析不出表：无法判断，保守替换
+  for (const sql of writeSqls) {
+    for (const t of extractReferencedTables(sql)) {
+      if (resultTables.has(t.toLowerCase())) return true
+    }
+  }
+  return false
+}
+
+/** 当前是否有执行被手动停止（执行入口在 await 返回后检查该标记） */
+let executionStopped = false
+
+/** 复位停止标记（每次新执行开始前调用） */
+function clearStopped(): void {
+  executionStopped = false
+}
+
+/** 由 stopExecution 置位，通知所有在途执行其已被手动停止 */
+function markStopped(): void {
+  executionStopped = true
+}
+
+/**
+ * 手动停止当前执行：
+ * - 向主进程发送取消信号，真正中断 SQL 查询 / AI 推理 / 写操作执行；
+ * - 置位停止标记，在途的 executeSql / runAgentTask / approveAi 会在 await 返回后感知并结束；
+ * - 运行态由各执行入口的 finally 复位（或在无在途执行时立即复位）。
+ */
+async function stopExecutionInternal(
+  set: (fn: Partial<State> | ((s: State) => Partial<State>)) => void,
+  get: () => State
+): Promise<void> {
+  const conn = get().activeConn
+  if (!conn || !get().aiRunning) return
+  markStopped()
+  try {
+    await api.db.cancel(conn.id)
+    await api.ai.cancel(conn.id)
+  } catch {
+    // 取消通道失败不阻塞运行态复位
+  }
+}
+
+
+/** 由查询结果构造带临时行号的编辑副本 */
+function makeEditableRows(rows: any[], seq: number): { rows: EditableRow[]; seq: number } {
+  let n = seq
+  const out = rows.map((r) => {
+    const copy = { ...r }
+    n++
+    return {
+      rid: `row-${n}`,
+      isNew: false,
+      values: copy,
+      original: { ...copy },
+      dirty: {}
+    }
+  })
+  return { rows: out, seq: n }
+}
+
+/** 主表是否为 SQL 类连接（Redis/Mongo 不支持行编辑） */
+function editableDbType(conn: ConnectionProfile | null): boolean {
+  return isSqlConn(conn)
+}
+
+
+/** 按数据库类型给表名加引用符（SQL Server 用 []，MySQL 用反引号，其余用双引号） */
+function quoteTableName(dbType: string, table: string): string {
+  if (dbType === 'sqlserver') return `[${table}]`
+  if (dbType === 'mysql') return `\`${table}\``
+  return `"${table}"`
+}
+
+/** 把一条 SQL 加入最近执行列表：按内容去重，保留最新 20 条 */
+function upsertRecentSql(list: string[], sql: string): string[] {
+  const s = String(sql || '').trim()
+  if (!s) return list
+  return [...list.filter((x) => x !== s), s].slice(-20)
+}
+
+export const useStore = create<State>((set, get) => ({
+  connections: [],
+  activeConn: null,
+  connecting: false,
+  editingConn: null,
+  connErr: '',
+  tables: [],
+  databases: [],
+  dbPickerOpen: false,
+  schemaDetail: [],
+  selectedTable: null,
+  tableInfo: null,
+  editorValue: 'SELECT 1;',
+  result: null,
+  resultError: null,
+  resultBannerError: null,
+  resultStale: false,
+  runningSql: false,
+  resultSql: null,
+  page: 1,
+  pageSize: 100,
+  total: 0,
+  totalPages: 1,
+  paged: false,
+  sort: null,
+  columnWidths: {},
+  editable: null,
+  resultTabs: [],
+  activeResultTabId: null,
+  resultTabSeq: 0,
+  restoringResult: false,
+  models: [],
+  activeModelId: '',
+  aiConfig: { apiKey: '', baseURL: '', model: '' },
+  chatScrollLocked: false,
+  aiRunning: false,
+  aiSuccess: false,
+  aiSteps: [],
+  aiAnswer: '',
+  aiConfirmedSqls: [],
+  aiPending: null,
+  recentSqls: [],
+  aiLastSql: null,
+  aiData: null,
+  aiError: null,
+  aiUsage: null,
+  aiFinishedAt: null,
+  aiRequest: null,
+  aiCacheHits: 0,
+  aiTotalCalls: 0,
+  historyVersion: 0,
+  aiErrorAnalysis: null,
+  showConnModal: false,
+  showModelModal: false,
+  knownGroups: [],
+  credits: {},
+  editingModelId: null,
+  theme: loadTheme(),
+  workspaceTabs: [],
+  activeWorkspaceTabId: '',
+  workspaceSnapshots: {},
+
+  async loadConnections() {
+    const res = await api.db.listConnections()
+    if (res.ok && res.data) set({ connections: res.data })
+  },
+
+  async connect(profile, remember = true) {
+    set({ connecting: true })
+    try {
+      const res = await api.db.connect(profile, remember)
+      if (!res.ok) throw new Error(res.error)
+      const saved = res.data!
+      set({
+        activeConn: saved,
+        result: null,
+        resultError: null,
+        resultSql: null,
+        page: 1,
+        total: 0,
+        totalPages: 1,
+        paged: false,
+        sort: null,
+        columnWidths: {},
+        editable: null,
+        resultTabs: [],
+        activeResultTabId: null,
+        restoringResult: true,
+        selectedTable: null,
+        tableInfo: null,
+        tables: [],
+        databases: [],
+        schemaDetail: [],
+        showConnModal: false,
+        editingConn: null,
+        connErr: ''
+      })
+      set({ restoringResult: false })
+      // 刷新连接列表，确保新增/重连的连接能显示在侧栏
+      await get().loadConnections()
+      await get().loadAiHistory(saved.id)
+      // 未指定默认数据库时，先展示可打开的数据库列表，由用户选择后再加载表
+      if (!saved.database) {
+        await get().loadDatabases()
+        set({ dbPickerOpen: true })
+      } else {
+        await get().refreshTables()
+        set({ dbPickerOpen: false })
+      }
+    } finally {
+      set({ connecting: false })
+    }
+  },
+
+  async connectSaved(profile) {
+    set({ connecting: true })
+    try {
+      const res = await api.db.connectSaved(profile.id)
+      if (!res.ok) throw new Error(res.error)
+      const saved = res.data!
+      set({
+        activeConn: saved,
+        result: null,
+        resultError: null,
+        resultSql: null,
+        page: 1,
+        total: 0,
+        totalPages: 1,
+        paged: false,
+        sort: null,
+        columnWidths: {},
+        editable: null,
+        resultTabs: [],
+        activeResultTabId: null,
+        restoringResult: true,
+        selectedTable: null,
+        tableInfo: null,
+        tables: [],
+        databases: [],
+        schemaDetail: [],
+        showConnModal: false,
+        editingConn: null,
+        connErr: ''
+      })
+      set({ restoringResult: false })
+      await get().loadAiHistory(saved.id)
+      // 未指定默认数据库时，先展示可打开的数据库列表，由用户选择后再加载表
+      if (!saved.database) {
+        await get().loadDatabases()
+        set({ dbPickerOpen: true })
+      } else {
+        await get().refreshTables()
+        set({ dbPickerOpen: false })
+      }
+    } catch (e: any) {
+      get().openConnectModal(profile, e?.message ?? String(e))
+    } finally {
+      set({ connecting: false })
+    }
+  },
+
+  openConnectModal(target, err) {
+    set({ editingConn: target ?? null, connErr: err ?? '', showConnModal: true })
+  },
+
+  async disconnect() {
+    const conn = get().activeConn
+    if (conn) {
+      await get().persistAi()
+      await api.db.disconnect(conn.id)
+    }
+    // 快照已由 persistAi 落盘，这里清空内存中的查询结果，断连后不再残留表格；
+    // 下次重连由 loadAiHistory 恢复上次执行的结果。
+    set({
+      activeConn: null,
+      tables: [],
+      schemaDetail: [],
+      selectedTable: null,
+      tableInfo: null,
+      result: null,
+      resultError: null,
+      resultSql: null,
+      page: 1,
+      total: 0,
+      totalPages: 1,
+      paged: false,
+      sort: null,
+      columnWidths: {},
+      editable: null,
+      resultTabs: [],
+      activeResultTabId: null,
+      restoringResult: true
+    })
+    set({ restoringResult: false })
+    get().clearAi()
+  },
+
+  async deleteConnection(id) {
+    await api.db.deleteConnection(id)
+    await get().loadConnections()
+  },
+
+  async refreshTables() {
+    const conn = get().activeConn
+    if (!conn) return
+    const res = await api.db.listTables(conn.id)
+    if (res.ok && res.data) {
+      set({ tables: res.data })
+      // 预取各表字段（含注释），用于 SQL 自动补全与结果表头注释展示
+      const detail = await Promise.all(
+        res.data.map(async (t) => {
+          const d = await api.db.describeTable(conn.id, t)
+          return d.ok && d.data
+            ? {
+                table: t,
+                columns: d.data.columns.map((c) => ({ name: c.name, comment: c.comment }))
+              }
+            : { table: t, columns: [] }
+        })
+      )
+      set({ schemaDetail: detail })
+    }
+  },
+
+  /** 加载连接下可打开的数据库列表 */
+  async loadDatabases() {
+    const conn = get().activeConn
+    if (!conn) return
+    const res = await api.db.listDatabases(conn.id)
+    if (res.ok && res.data) set({ databases: res.data })
+  },
+
+  /** 选择要打开的数据库，随后加载该库的表 */
+  async selectDatabase(database) {
+    const conn = get().activeConn
+    if (!conn) return
+    set({
+      dbPickerOpen: false,
+      databases: [],
+      tables: [],
+      schemaDetail: [],
+      selectedTable: null,
+      tableInfo: null
+    })
+    // 更新当前连接的默认数据库（用于状态栏与后续重连）
+    set({ activeConn: { ...conn, database } })
+    await get().refreshTables()
+  },
+
+  async selectTable(table) {
+    const conn = get().activeConn
+    // 保留上一张表的字段展示区，直到新表结构返回后整体替换：
+    // 中间不要置 null 卸载区域，否则表列表高度跳动会让双击表名失效。
+    set({ selectedTable: table })
+    if (conn && table) {
+      const res = await api.db.describeTable(conn.id, table)
+      if (res.ok && res.data) set({ tableInfo: res.data })
+      // SQL 类数据库给出示例查询；Redis / MongoDB 给出对应的命令 / JSON 查询
+      if (isSqlConn(conn)) {
+        const quoted = quoteTableName(normalizeDbType(conn.type), table)
+        set({ editorValue: `SELECT * FROM ${quoted} LIMIT 100;` })
+      } else if (normalizeDbType(conn.type) === 'redis') {
+        set({ editorValue: `TYPE ${table}` })
+      } else {
+        set({
+          editorValue: JSON.stringify(
+            { collection: table, operation: 'find', filter: {}, limit: 20 },
+            null,
+            2
+          )
+        })
+      }
+    }
+  },
+
+  /** 双击表名：查询全部数据（SQL：SELECT *；Redis：TYPE/KEYS；Mongo：find 全部） */
+  async queryTableAll(table) {
+    const conn = get().activeConn
+    if (!conn || !table) return
+    // 不再被 aiRunning / runningSql 阻塞：查询并发执行，互不影响
+    const dbType = normalizeDbType(conn.type)
+    if (isSqlConn(conn)) {
+      const sql = `SELECT * FROM ${quoteTableName(dbType, table)}`
+      set({ selectedTable: table, editorValue: sql })
+      // 拉取表结构（与单击一致）
+      const res = await api.db.describeTable(conn.id, table)
+      if (res.ok && res.data) set({ tableInfo: res.data })
+      await get().executeSql(sql)
+    } else if (dbType === 'redis') {
+      set({ selectedTable: table, editorValue: `TYPE ${table}` })
+      await get().executeSql(`TYPE ${table}`)
+    } else {
+      const cmd = JSON.stringify({ collection: table, operation: 'find', filter: {}, limit: 0 }, null, 2)
+      set({ selectedTable: table, editorValue: cmd })
+      await get().executeSql(cmd)
+    }
+  },
+
+  setEditorValue(v) {
+    set({ editorValue: v })
+  },
+
+  /** 读取完整表结构（编辑表/转存 SQL） */
+  async getTableSchema(table) {
+    const conn = get().activeConn
+    if (!conn) return null
+    const res = await api.db.getTableSchema(conn.id, table)
+    return res.ok ? (res.data ?? null) : null
+  },
+
+  /** 重命名表 */
+  async renameTable(table, newName) {
+    const conn = get().activeConn
+    if (!conn) return { ok: false, error: '未连接数据库' }
+    if (!newName.trim()) return { ok: false, error: '表名不能为空' }
+    if (newName.trim() === table) return { ok: false, error: '新表名与当前相同，无需修改' }
+    const res = await api.db.renameTable(conn.id, table, newName.trim())
+    if (!res.ok) return { ok: false, error: res.error }
+    // 若重命名的正是当前选中的表，同步刷新选中态与结构
+    if (get().selectedTable === table) set({ selectedTable: newName.trim(), tableInfo: null })
+    await get().refreshTables()
+    return { ok: true }
+  },
+
+  /** 应用表结构变更 */
+  async applyTableSchema(table, before, after) {
+    const conn = get().activeConn
+    if (!conn) return { ok: false, error: '未连接数据库' }
+    const res = await api.db.applyTableSchema(conn.id, table, before, after)
+    if (!res.ok) return { ok: false, error: res.error }
+    await get().refreshTables()
+    return { ok: true }
+  },
+
+  /** 转存 SQL：structure=仅结构；structure-data=结构+数据；data=仅数据 */
+  async exportTableSql(table, mode = 'structure') {
+    const conn = get().activeConn
+    if (!conn) return { ok: false, error: '未连接数据库' }
+    const res = await api.db.exportTableSql(conn.id, table, mode)
+    if (!res.ok) return { ok: false, error: res.error }
+    return { ok: true, sql: res.data?.sql ?? '', rowCount: res.data?.rowCount ?? 0 }
+  },
+
+  /** 转存 SQL 预览：只取前 N 行，避免大表一次性生成卡住界面 */
+  async previewTableExport(table, mode = 'structure') {
+    const conn = get().activeConn
+    if (!conn) return { ok: false, error: '未连接数据库' }
+    const res = await api.db.previewTableExport(conn.id, table, mode)
+    if (!res.ok) return { ok: false, error: res.error }
+    return {
+      ok: true,
+      sql: res.data?.sql ?? '',
+      rowCount: res.data?.rowCount ?? 0,
+      totalRows: res.data?.totalRows ?? -1,
+      hasMore: res.data?.hasMore ?? false
+    }
+  },
+
+  /** 保存完整转存 SQL：主进程弹「另存为」后分批查询并流式写文件 */
+  async saveTableSqlFile(table, mode = 'structure', defaultFilename) {
+    const conn = get().activeConn
+    if (!conn) return { ok: false, error: '未连接数据库' }
+    const res = await api.db.saveTableSqlFile(conn.id, table, mode, defaultFilename)
+    if (!res.ok) return { ok: false, error: res.error }
+    return {
+      ok: true,
+      saved: res.data?.saved ?? false,
+      path: res.data?.path,
+      rowCount: res.data?.rowCount
+    }
+  },
+
+  /**
+   * 统一命令入口：
+   * - SQL → 直接执行，不经过大模型（过程与结果都不分析）；
+   * - 自然语言 → 交由 AI Agent 处理（使用当前选中的模型）。
+   */
+  async submitCommand(text, attachments = []) {
+    const conn = get().activeConn
+    if (!conn) {
+      set({ aiError: '请先连接数据库' })
+      return
+    }
+    const t = text.trim()
+    // 有附件时即使正文为空也允许提交（如图文提问）；完全空且无附件才拦截
+    if (!t && attachments.length === 0) return
+    // 带附件一律交给 AI Agent（图片/文件需要多模态模型处理，不能当 SQL 直接执行）
+    // 无附件时：Redis / MongoDB 等命令型数据库仅纯 JSON 的 Mongo 只读查询可直接执行
+    const sqlLike = attachments.length === 0 && looksLikeDirectCommand(conn, t)
+    // —— 续接中断任务：「继续执行任务」这种指令本身没有任务内容，
+    //    模型会误以为要去数据库查「任务表」。这里把上次中断的真实请求还原出来。
+    const prevRequest = get().aiRequest
+    const isContinue = !sqlLike && isContinueCommand(t) &&
+      !!prevRequest && !isContinueCommand(prevRequest)
+    // 实际发给模型的请求：续接时用还原后的真实任务；否则用原文
+    const effectiveRequest = isContinue ? buildContinuePrompt(t, prevRequest!) : t
+    // 每个任务生成唯一标识：user 气泡与该任务后续所有状态步骤共享，
+    // 避免主进程按轮次生成的同名 id（llm-0 等）在跨任务时被就地更新覆盖。
+    const runId = newRunId()
+    // 用户气泡展示附件数量（正文可能为空，仅有附件）
+    const bubbleText = attachments.length > 0
+      ? (t ? `${t}\n📎 ${attachments.length} 个附件` : `📎 ${attachments.length} 个附件`)
+      : t
+    set((s) => ({
+      aiSteps: [...s.aiSteps, { type: 'user', text: bubbleText, runId }],
+      aiAnswer: '',
+      aiConfirmedSqls: [],
+      aiSuccess: false,
+      aiPending: null,
+      aiData: null,
+      aiError: null,
+      aiErrorAnalysis: null,
+      // 保留上一个任务的 SQL：下一任务若说"删除刚刚插入的数据"需要用它定位
+      aiUsage: null,
+      aiFinishedAt: null,
+      aiCacheHits: 0,
+      aiTotalCalls: 0,
+      // 续接时保留真实任务请求，便于「重新执行」与再次续接仍指向原任务
+      aiRequest: isContinue ? prevRequest : t
+    }))
+    if (sqlLike) {
+      // 对话框允许一次输入多条 SQL：拆分后逐条执行，每条各自创建结果标签
+      const hashComments = conn.type === 'mysql'
+      const parts = splitSqlStatements(t, { hashComments })
+      if (parts.length <= 1) {
+        await get().executeSql(t, runId)
+      } else {
+        // 多条 SQL 并发执行：各标签独立写入结果，不必等全部完成才显示
+        await Promise.all(parts.map((part) => get().executeSql(part, runId)))
+      }
+    } else {
+      if (!hasAiKey(get().aiConfig, get().models)) {
+        set({ aiError: '请先在「配置模型」中添加并选择一个可用的大模型' })
+        set({ showModelModal: true })
+        return
+      }
+      await get().runAgentTask(effectiveRequest, runId, attachments)
+    }
+  },
+
+  /**
+   * 直接执行 SQL（不经过大模型）。
+   * 出错时，若已配置模型则调用 AI 分析，把建议 SQL 附在“sql-analysis”步骤里，
+   * 由界面提供「立即执行」按钮；过程与结果本身不经过大模型。
+   */
+  async executeSql(sql, runId = newRunId(), opts: { tabId?: string } = {}) {
+    const conn = get().activeConn
+    if (!conn) {
+      set({ aiError: '请先连接数据库' })
+      return null
+    }
+    const t = sql.trim()
+    if (!t) return null
+    clearStopped()
+    const push = (step: AgentStep) =>
+      set((s) => ({ aiSteps: mergeStep(s.aiSteps, { ...step, runId }) }))
+
+    // 1) 执行前校验：SQL 类连接先做静态检查，不通过则不创建标签、不发起查询。
+    //    Redis / MongoDB 命令不走 SQL 语法校验。
+    if (isSqlConn(conn)) {
+      const hashComments = conn.type === 'mysql'
+      const v = validateSqlScript(t, { hashComments })
+      if (!v.ok) {
+        set({ aiError: v.error, aiSuccess: false, aiFinishedAt: Date.now() })
+        push({ type: 'warn', text: 'SQL 校验未通过：' + v.error })
+        // 就地重跑：不新建标签，保留该标签旧结果并叠加错误
+        if (opts.tabId) {
+          const old = get().resultTabs.find((x) => x.id === opts.tabId)
+          get().patchResultTab(opts.tabId, { resultError: v.error })
+          if (get().activeResultTabId === opts.tabId) {
+            set({
+              result: old?.result ?? null,
+              resultError: v.error,
+              resultBannerError: v.error,
+              resultStale: true
+            })
+          }
+        }
+        return null
+      }
+    }
+
+    // 2) 校验通过后创建结果标签（查询期间各标签独立，支持并发）
+    //    记录上一活动标签：执行失败时把它的结果保留到新标签，避免结果区被清空
+    //    opts.tabId：就地重跑指定标签（数据展示区修改 SQL 后重新执行）
+    const prevTabId = opts.tabId ?? get().activeResultTabId
+    const prevTab = prevTabId ? get().resultTabs.find((x) => x.id === prevTabId) : null
+    const tabId = opts.tabId ?? get().openResultTab(t)
+    get().patchResultTab(tabId, { running: true })
+    set({ aiError: null, aiSuccess: false, chatScrollLocked: true })
+    const isActive = () => get().activeResultTabId === tabId
+    try {
+      const res = await api.db.queryPaged(conn.id, t, 1, get().pageSize)
+      if (executionStopped) return tabId
+      if (!res.ok) throw new Error(res.error)
+      const d = res.data!
+      const page_ = d.page ?? 1
+      const total_ = d.total ?? d.rows.length
+      const totalPages_ = d.totalPages ?? 1
+      const paged_ = d.paged ?? false
+      get().patchResultTab(tabId, {
+        running: false,
+        result: d,
+        resultError: null,
+        resultSql: t,
+        page: page_,
+        total: total_,
+        totalPages: totalPages_,
+        paged: paged_,
+        sort: null
+      })
+      // 只有当前活动标签才同步到全局镜像，避免并发时互相覆盖
+      if (isActive()) {
+        set({
+          result: d,
+          aiLastSql: t,
+          recentSqls: upsertRecentSql(get().recentSqls, t),
+          aiErrorAnalysis: null,
+          aiSuccess: true,
+          resultError: null,
+          resultBannerError: null,
+          resultStale: false,
+          resultSql: t,
+          page: page_,
+          total: total_,
+          totalPages: totalPages_,
+          paged: paged_,
+          sort: null
+        })
+        if (d.hasResult) set({ aiData: { columns: d.columns, rows: d.rows } })
+        await get().syncEditable()
+      }
+      const scope = d.paged
+        ? d.total >= 0
+          ? `，共 ${d.total} 条 / ${Math.max(1, d.totalPages)} 页（本页 ${d.rows.length} 条）`
+          : `（本页 ${d.rows.length} 条）`
+        : ''
+      const summary = d.hasResult
+        ? `执行成功，返回 ${d.rows.length} 行${scope} · ${d.durationMs}ms`
+        : `执行成功，影响行数：${d.affectedRows ?? 0} · ${d.durationMs}ms`
+      push({ type: 'result', text: summary })
+    } catch (e: any) {
+      if (executionStopped) return tabId
+      const errMsg = e?.message ?? String(e)
+      // 保留上一结果：新标签暂无数据时沿用上一活动标签的结果与 SQL，并标记失效
+      get().patchResultTab(tabId, {
+        running: false,
+        result: prevTab?.result ?? null,
+        resultError: errMsg,
+        resultSql: prevTab?.resultSql ?? null
+      })
+      if (isActive()) {
+        set({
+          result: prevTab?.result ?? null,
+          resultError: errMsg,
+          resultBannerError: errMsg,
+          resultStale: true
+        })
+      }
+      // 失败也记录完成时间，供结果工具条展示
+      set({ aiError: errMsg, aiFinishedAt: Date.now(), aiSuccess: false })
+      push({ type: 'warn', text: 'SQL 执行失败：' + errMsg })
+      // 出错时才调用大模型分析（仅分析错误，不分析正常过程/结果）
+      if (hasAiKey(get().aiConfig, get().models)) {
+        push({ type: 'info', text: '正在调用 AI 分析错误原因…' })
+        try {
+          const a = await api.ai.explainError(conn.id, t, errMsg, get().aiConfig, normalizeDbType(conn.type))
+          if (executionStopped) return tabId
+          if (a.ok && a.data) {
+            const extracted = extractSuggestedSql(a.data, t)
+            set({
+              aiErrorAnalysis: { sql: extracted, analysis: a.data }
+            })
+            push({
+              type: 'sql-analysis',
+              text: a.data,
+              data: { sql: extracted }
+            })
+          }
+        } catch (e2: any) {
+          if (executionStopped) return tabId
+          push({ type: 'warn', text: 'AI 分析失败：' + (e2?.message ?? String(e2)) })
+        }
+      } else {
+        push({ type: 'info', text: '（未配置大模型，无法自动分析；可在「配置模型」中添加）' })
+      }
+    } finally {
+      get().patchResultTab(tabId, { running: false })
+      if (executionStopped && !stoppedNotified.has(t)) {
+        stoppedNotified.add(t)
+        push({ type: 'warn', text: '查询已被手动停止' })
+      }
+      set({ chatScrollLocked: false })
+      await get().persistAi()
+    }
+    return tabId
+  },
+
+  /** 执行 AI 错误分析给出的建议 SQL（“立即执行”按钮） */
+  async executeAnalyzedSql() {
+    const analysis = get().aiErrorAnalysis
+    if (!analysis || !analysis.sql.trim() || get().aiRunning) return
+    set({ aiErrorAnalysis: null })
+    // 沿用触发本次分析的任务标识，避免后续步骤被当成新任务
+    await get().executeSql(analysis.sql, lastRunId(get().aiSteps))
+  },
+
+  /** 数据展示区：新建一个查询结果标签（每次执行查询产生），并清空其结果等待写入 */
+  openResultTab(sql = null) {
+    const id = newResultTabId()
+    set((s) => {
+      // 标签统一命名为「查询 1、查询 2…」，序号单调递增
+      // 若恢复的历史标签已占用该序号则顺延，保证不重名
+      const used = new Set(s.resultTabs.map((t) => t.title))
+      let n = s.resultTabSeq + 1
+      let title = `查询 ${n}`
+      while (used.has(title)) {
+        n += 1
+        title = `查询 ${n}`
+      }
+      return {
+        resultTabs: [...s.resultTabs, emptyResultTab(id, title, sql)],
+        resultTabSeq: n,
+        activeResultTabId: id,
+        result: null,
+        resultError: null,
+        resultSql: null,
+        page: 1,
+        total: 0,
+        totalPages: 1,
+        paged: false,
+        sort: null,
+        editable: null
+      }
+    })
+    return id
+  },
+
+  /** 数据展示区：局部更新某个结果标签（并发查询时各标签独立写入，互不覆盖） */
+  patchResultTab(id, patch) {
+    set((s) => ({
+      resultTabs: s.resultTabs.map((t) => (t.id === id ? { ...t, ...patch } : t))
+    }))
+  },
+
+  /** 数据展示区：重命名结果标签（空白名称保持原名称） */
+  renameResultTab(id, title) {
+    const next = title.trim()
+    if (!next) return
+    set((s) => ({
+      resultTabs: s.resultTabs.map((t) => (t.id === id ? { ...t, title: next } : t))
+    }))
+  },
+
+  /** 数据展示区：切换到指定结果标签（先由订阅把当前结果写回旧标签，再恢复目标标签） */
+  selectResultTab(id) {
+    const s = get()
+    if (id === s.activeResultTabId) return
+    const tab = s.resultTabs.find((t) => t.id === id)
+    if (!tab) return
+    set({
+      activeResultTabId: id,
+      result: tab.result,
+      resultError: tab.resultError,
+      resultSql: tab.resultSql,
+      page: tab.page,
+      total: tab.total,
+      totalPages: tab.totalPages,
+      paged: tab.paged,
+      sort: tab.sort,
+      editable: tab.editable ? { ...tab.editable, saving: false, activeRow: null, focus: null } : null
+    })
+  },
+
+  /** 数据展示区：关闭指定结果标签；关闭活动标签时激活相邻标签并恢复其结果 */
+  closeResultTab(id) {
+    const s = get()
+    const idx = s.resultTabs.findIndex((t) => t.id === id)
+    if (idx < 0) return
+    const tabs = s.resultTabs.filter((t) => t.id !== id)
+    if (s.activeResultTabId !== id) {
+      set({ resultTabs: tabs })
+      return
+    }
+    const next = tabs[Math.min(idx, tabs.length - 1)]
+    if (!next) {
+      set({
+        resultTabs: [],
+        activeResultTabId: null,
+        result: null,
+        resultError: null,
+        resultSql: null,
+        page: 1,
+        total: 0,
+        totalPages: 1,
+        paged: false,
+        sort: null,
+        editable: null
+      })
+      return
+    }
+    set({
+      resultTabs: tabs,
+      activeResultTabId: next.id,
+      result: next.result,
+      resultError: next.resultError,
+      resultSql: next.resultSql,
+      page: next.page,
+      total: next.total,
+      totalPages: next.totalPages,
+      paged: next.paged,
+      sort: next.sort,
+      editable: next.editable ? { ...next.editable, saving: false, activeRow: null, focus: null } : null
+    })
+  },
+
+  /** 批量关闭结果标签（右键菜单：关闭其它 / 左侧 / 右侧 / 全部） */
+  closeResultTabs(ids) {
+    const s = get()
+    const drop = new Set(ids)
+    const remain = s.resultTabs.filter((t) => !drop.has(t.id))
+    if (remain.length === s.resultTabs.length) return
+    // 活动标签未被关闭：只更新标签数组，全局镜像保持不变
+    if (!drop.has(s.activeResultTabId ?? '')) {
+      set({ resultTabs: remain })
+      return
+    }
+    // 活动标签被关闭：优先激活右侧第一个保留标签，否则取左侧最后一个
+    const idx = s.resultTabs.findIndex((t) => t.id === s.activeResultTabId)
+    const next =
+      s.resultTabs.slice(idx + 1).find((t) => !drop.has(t.id)) ??
+      [...s.resultTabs.slice(0, idx)].reverse().find((t) => !drop.has(t.id))
+    if (!next) {
+      set({
+        resultTabs: [],
+        activeResultTabId: null,
+        result: null,
+        resultError: null,
+        resultSql: null,
+        page: 1,
+        total: 0,
+        totalPages: 1,
+        paged: false,
+        sort: null,
+        editable: null
+      })
+      return
+    }
+    set({
+      resultTabs: remain,
+      activeResultTabId: next.id,
+      result: next.result,
+      resultError: next.resultError,
+      resultSql: next.resultSql,
+      page: next.page,
+      total: next.total,
+      totalPages: next.totalPages,
+      paged: next.paged,
+      sort: next.sort,
+      editable: next.editable ? { ...next.editable, saving: false, activeRow: null, focus: null } : null
+    })
+  },
+
+  /**
+   * 跳到结果集指定页。复用产生当前结果的原始 SQL，由主进程按方言改写后只取当前页。
+   * 翻页不触发 AI 错误分析（SQL 未变），只更新结果与分页状态。
+   */
+  async goToPage(page: number) {
+    const s = get()
+    const conn = s.activeConn
+    if (!conn || !s.resultSql || s.runningSql || s.aiRunning) return
+    const target = Math.max(1, Math.floor(page) || 1)
+    if (s.totalPages >= 0 && target > s.totalPages) return
+    set({ runningSql: true, resultError: null })
+    try {
+      const res = await api.db.queryPaged(conn.id, s.resultSql, target, s.pageSize, s.sort)
+      if (!res.ok) throw new Error(res.error)
+      const d = res.data!
+      set({
+        result: d,
+        page: d.page ?? target,
+        total: d.total >= 0 ? d.total : s.total,
+        totalPages: d.totalPages >= 0 ? d.totalPages : s.totalPages,
+        paged: d.paged ?? s.paged
+      })
+      if (d.hasResult) set({ aiData: { columns: d.columns, rows: d.rows } })
+      await get().syncEditable()
+    } catch (e: any) {
+      set({ resultError: e?.message ?? String(e) })
+    } finally {
+      set({ runningSql: false })
+    }
+  },
+
+  /** 重新执行当前查询 SQL 刷新结果（当前页），保留分页与排序 */
+  async refreshResult(force = false) {
+    const s = get()
+    const conn = s.activeConn
+    if (!conn || !s.resultSql || s.runningSql) return
+    if (s.aiRunning && !force) return
+    set({ runningSql: true, resultError: null })
+    try {
+      const res = await api.db.queryPaged(conn.id, s.resultSql, s.page, s.pageSize, s.sort)
+      if (!res.ok) throw new Error(res.error)
+      const d = res.data!
+      set({
+        result: d,
+        page: d.page ?? s.page,
+        total: d.total >= 0 ? d.total : s.total,
+        totalPages: d.totalPages >= 0 ? d.totalPages : s.totalPages,
+        paged: d.paged ?? s.paged
+      })
+      if (d.hasResult) set({ aiData: { columns: d.columns, rows: d.rows } })
+      await get().syncEditable()
+    } catch (e: any) {
+      set({ resultError: e?.message ?? String(e) })
+    } finally {
+      set({ runningSql: false })
+    }
+  },
+
+  /** 修改每页条数并回到第一页重新取数 */
+  async setPageSize(size: number) {
+    const n = Math.max(1, Math.min(Math.floor(size) || 100, 1000))
+    set({ pageSize: n })
+    await get().goToPage(1)
+  },
+
+  /**
+   * 手动调整结果表列宽：只记录被拖动过的列，其它列继续按内容自动布局。
+   * 列宽随工作区标签快照一起按连接持久化，切标签/重连后仍保留。
+   */
+  setColumnWidth(column, width) {
+    const s = get()
+    const next = { ...s.columnWidths }
+    if (width == null || !Number.isFinite(width)) {
+      if (!(column in next)) return
+      delete next[column]
+    } else {
+      const n = Math.max(72, Math.min(1200, Math.round(width)))
+      if (next[column] === n) return
+      next[column] = n
+    }
+    set({ columnWidths: next })
+    captureActiveTab(set, get)
+    persistWorkspace(get)
+  },
+
+  /** 表头排序：对全部数据按列升/降序重新取第 1 页；null 移除排序恢复默认 */
+  async setSort(sort: SortSpec | null) {
+    const s = get()
+    const conn = s.activeConn
+    if (!conn || !s.resultSql || s.runningSql || s.aiRunning) return
+    // 再次点击同一列同方向 → 视为移除排序（表头箭头消失）
+    const effective = sort && s.sort && s.sort.column === sort.column && s.sort.dir === sort.dir
+      ? null
+      : sort
+    set({ sort: effective, page: 1, runningSql: true, resultError: null })
+    try {
+      const res = await api.db.queryPaged(conn.id, s.resultSql, 1, s.pageSize, effective)
+      if (!res.ok) throw new Error(res.error)
+      const d = res.data!
+      set({
+        result: d,
+        page: d.page ?? 1,
+        total: d.total >= 0 ? d.total : s.total,
+        totalPages: d.totalPages >= 0 ? d.totalPages : s.totalPages,
+        paged: d.paged ?? s.paged
+      })
+      if (d.hasResult) set({ aiData: { columns: d.columns, rows: d.rows } })
+      await get().syncEditable()
+    } catch (e: any) {
+      set({ resultError: e?.message ?? String(e) })
+    } finally {
+      set({ runningSql: false })
+      await get().persistAi()
+    }
+  },
+
+  async syncEditable() {
+    const s = get()
+    const sql = s.resultSql
+    const result = s.result
+    const conn = s.activeConn
+    if (!conn || !editableDbType(conn) || !sql || !result?.hasResult) {
+      set({ editable: null })
+      return
+    }
+    if (!isSingleTableQuery(sql)) {
+      const { rows, seq } = makeEditableRows(result.rows, 0)
+      void seq
+      set({
+        editable: {
+          table: '', schema: null, matched: matchColumns(result.columns, null),
+          rows, selected: [], focus: null, activeRow: null, errors: {}, saving: false,
+          unsupported: '当前查询不是单表查询（含 JOIN / 子查询 / 聚合 / 多语句），不支持行编辑'
+        }
+      })
+      return
+    }
+    const table = extractSingleTable(sql)
+    if (!table) {
+      set({ editable: null })
+      return
+    }
+    let schema = s.editable?.table === table ? s.editable.schema : null
+    if (!schema) {
+      try {
+        const r = await api.db.getTableSchema(conn.id, table)
+        if (r.ok && r.data) schema = r.data
+      } catch {
+        schema = null
+      }
+    }
+    if (get().resultSql !== sql) return // 期间用户又执行了别的 SQL
+    const { rows, seq } = makeEditableRows(result.rows, 0)
+    void seq
+    set({
+      editable: {
+        table,
+        schema,
+        matched: matchColumns(result.columns, schema),
+        rows,
+        selected: [],
+        focus: null,
+        activeRow: null,
+        errors: {},
+        saving: false,
+        unsupported: schema
+          ? null
+          : '无法读取表结构（可能是视图或权限不足），行编辑暂不可用'
+      }
+    })
+  },
+
+  setEditableActiveRow(rid) {
+    const e = get().editable
+    if (!e || e.activeRow === rid) return
+    set({ editable: { ...e, activeRow: rid } })
+  },
+
+  updateCellDraft(rid, column, value) {
+    const e = get().editable
+    if (!e) return
+    const errors = { ...e.errors }
+    delete errors[rid]
+    set({
+      editable: {
+        ...e,
+        activeRow: rid,
+        rows: e.rows.map((r) => r.rid === rid
+          ? { ...r, values: { ...r.values, [column]: value }, dirty: { ...r.dirty, [column]: value } }
+          : r),
+        errors
+      }
+    })
+  },
+
+  cancelCellEdit(rid, column) {
+    const e = get().editable
+    if (!e) return
+    set({
+      editable: {
+        ...e,
+        rows: e.rows.map((r) => {
+          if (r.rid !== rid) return r
+          const values = { ...r.values }
+          const dirty = { ...r.dirty }
+          if (r.original && column in r.original) values[column] = r.original[column]
+          else values[column] = null
+          delete dirty[column]
+          return { ...r, values, dirty }
+        }),
+        focus: null
+      }
+    })
+    const cur = get().editable
+    const target = cur?.rows.find((r) => r.rid === rid)
+    if (cur && target?.isNew && Object.values(target.values).every((v) => v === null || v === '')) {
+      set({ editable: { ...cur, rows: cur.rows.filter((r) => r.rid !== rid) } })
+    }
+  },
+
+  async commitRow(rid) {
+    const s = get()
+    const e = s.editable
+    const conn = s.activeConn
+    if (!e || !conn || e.saving) return
+    const row = e.rows.find((r) => r.rid === rid)
+    if (!row || !Object.keys(row.dirty).length) return
+    const dirtyNames = Object.keys(row.dirty)
+    const dbType = normalizeDbType(conn.type)
+    const typedValue = (value: any, name: string) => {
+      const col = e.schema?.columns.find((c) => c.name.toLowerCase() === name.toLowerCase()) ?? null
+      return coerceValue(value == null ? null : String(value), col)
+    }
+    const fail = (message: string, badColumn?: string) => {
+      const cur = get().editable
+      if (!cur) return
+      set({
+        editable: {
+          ...cur,
+          errors: { ...cur.errors, [rid]: { column: badColumn ?? dirtyNames[0], message } },
+          // 失败只高亮出错格，不再自动进入编辑态；避免 blur 再次触发保存导致「错误消失+列表重载」
+          focus: { rid, column: badColumn ?? dirtyNames[0], kind: 'error' },
+          saving: false
+        }
+      })
+    }
+    set({ editable: { ...e, saving: true } })
+    try {
+      if (row.isNew) {
+        const cols = deriveDraftColumns(
+          s.result?.columns ?? [], selectColumnNames(s.resultSql ?? ''), e.schema
+        )
+        const matched = matchColumns(cols, e.schema)
+        const values: Record<string, any> = {}
+        for (const m of matched) {
+          if (!m.editable || !m.dbName) continue
+          const v = typedValue(row.values[m.name], m.dbName)
+          if (v !== null && v !== '') values[m.name] = v
+        }
+        const hasAnyValue = Object.values(values).some((v) => v !== null && v !== '')
+        if (!hasAnyValue) {
+          const cur = get().editable
+          if (cur) set({ editable: { ...cur, saving: false, rows: cur.rows.filter((x) => x.rid !== rid), focus: null, activeRow: null } })
+          return
+        }
+        const { sql: insertSql, missing } = buildInsertSql(dbType, e.table, e.schema, matched, values)
+        if (!insertSql) {
+          fail(missing.length ? `缺少必填字段：${missing.join('、')}` : '没有可保存的数据')
+          return
+        }
+        const res = await api.db.query(conn.id, insertSql, false)
+        if (!res.ok) throw new Error(res.error)
+      } else {
+        const changed: Record<string, any> = {}
+        for (const name of dirtyNames) changed[name] = typedValue(row.dirty[name], name)
+        const sql = buildUpdatePlan(
+          dbType, e.table, e.schema, e.matched, row.original ?? {}, changed
+        )
+        if (!sql) {
+          const cur = get().editable
+          if (cur) set({ editable: { ...cur, saving: false } })
+          return
+        }
+        const res = await api.db.query(conn.id, sql, false)
+        if (!res.ok) throw new Error(res.error)
+        // 普通 UPDATE 成功只更新本行草稿状态，不整页重查，避免表格闪一下重载
+        const cur = get().editable
+        if (cur) {
+          const errors = { ...cur.errors }
+          delete errors[rid]
+          const applied: Record<string, any> = {}
+          for (const [name, value] of Object.entries(changed)) applied[name] = value
+          set({
+            editable: {
+              ...cur,
+              rows: cur.rows.map((x) => x.rid === rid
+                ? { ...x, values: { ...x.values, ...applied }, original: { ...(x.original ?? {}), ...applied }, dirty: {} }
+                : x),
+              errors,
+              focus: null,
+              activeRow: null,
+              saving: false
+            }
+          })
+        }
+        return
+      }
+      // 新增行保存成功后重查当前页，拿到自增主键/默认值等数据库真值
+      await get().discardEdits()
+    } catch (err: any) {
+      const msg = err?.message ?? String(err)
+      const cols = row.isNew
+        ? deriveDraftColumns(s.result?.columns ?? [], selectColumnNames(s.resultSql ?? ''), e.schema)
+        : e.matched.map((m) => m.name)
+      fail(msg, errorColumn(msg, cols) ?? dirtyNames[0])
+    }
+  },
+
+  addEditableRow() {
+    const s = get()
+    const e = s.editable
+    if (!e || !s.result || e.saving) return
+    const cols = deriveDraftColumns(s.result.columns, selectColumnNames(s.resultSql ?? ''), e.schema)
+    const matched = matchColumns(cols, e.schema)
+    const values: Record<string, any> = {}
+    for (const c of cols) values[c] = null
+    const firstEditable = matched.find((m) => m.editable && !e.schema?.columns.find((c) => c.name === m.dbName)?.primaryKey)
+      ?? matched.find((m) => m.editable)
+    const rid = `new-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    const next: EditableRow = { rid, isNew: true, values, original: null, dirty: {} }
+    set({
+      editable: {
+        ...e,
+        rows: [...e.rows, next],
+        selected: [],
+        focus: firstEditable ? { rid, column: firstEditable.name, kind: 'edit' } : null,
+        activeRow: rid
+      }
+    })
+  },
+
+  toggleRowSelected(rid) {
+    const e = get().editable
+    if (!e) return
+    const selected = e.selected.includes(rid)
+      ? e.selected.filter((x) => x !== rid)
+      : [...e.selected, rid]
+    set({ editable: { ...e, selected } })
+  },
+
+  toggleAllSelected() {
+    const e = get().editable
+    if (!e) return
+    const all = e.rows.length > 0 && e.selected.length === e.rows.length
+    set({ editable: { ...e, selected: all ? [] : e.rows.map((r) => r.rid) } })
+  },
+
+  async deleteSelectedRows() {
+    const s = get()
+    const e = s.editable
+    const conn = s.activeConn
+    if (!e || !conn || e.saving || !e.selected.length || e.unsupported) return
+    const dbType = normalizeDbType(conn.type)
+    const targets = e.rows.filter((r) => e.selected.includes(r.rid))
+    set({ editable: { ...e, saving: true } })
+    let failed: { rid: string; message: string } | null = null
+    for (const row of targets) {
+      if (row.isNew) continue // 未保存的新行直接丢弃
+      const sql = buildDeleteSql(dbType, e.table, e.schema, e.matched, row.original ?? row.values)
+      if (!sql) { failed = { rid: row.rid, message: '缺少可用于定位该行的主键/唯一键，无法安全删除' }; break }
+      try {
+        const res = await api.db.query(conn.id, sql, false)
+        if (!res.ok) throw new Error(res.error)
+      } catch (err: any) {
+        failed = { rid: row.rid, message: err?.message ?? String(err) }
+        break
+      }
+    }
+    if (failed) {
+      const cur = get().editable
+      if (cur) {
+        set({
+          editable: {
+            ...cur, saving: false,
+            errors: { ...cur.errors, [failed.rid]: { column: cur.matched[0]?.name ?? '', message: failed.message } },
+            focus: { rid: failed.rid, column: cur.matched[0]?.name ?? '', kind: 'error' }
+          }
+        })
+      }
+      return
+    }
+    // 行已从数据库删除：丢弃本地编辑态后必须重查，否则表格仍保留删除前数据
+    await get().discardEdits()
+    await get().refreshResult()
+  },
+
+  async discardEdits() {
+    const s = get()
+    const cur = s.editable
+    if (!cur) return
+    // 仅勾选了行、没有任何实际数据改动：直接重置选择/错误/焦点，不必重查数据库
+    const hasDataChanges = cur.rows.some((r) => r.isNew || Object.keys(r.dirty).length > 0)
+    if (!hasDataChanges) {
+      set({ editable: { ...cur, selected: [], focus: null, activeRow: null, errors: {}, saving: false } })
+      return
+    }
+    const conn = s.activeConn
+    if (!conn || !s.resultSql) return
+    if (cur) set({ editable: { ...cur, saving: true } })
+    try {
+      const res = await api.db.queryPaged(conn.id, s.resultSql, s.page, s.pageSize, s.sort)
+      if (!res.ok) throw new Error(res.error)
+      const d = res.data!
+      set({
+        result: d,
+        page: d.page ?? s.page,
+        total: d.total >= 0 ? d.total : s.total,
+        totalPages: d.totalPages >= 0 ? d.totalPages : s.totalPages,
+        paged: d.paged ?? s.paged,
+        editable: null
+      })
+      if (d.hasResult) set({ aiData: { columns: d.columns, rows: d.rows } })
+      await get().syncEditable()
+    } catch (err: any) {
+      set({ resultError: err?.message ?? String(err) })
+      const e = get().editable
+      if (e) set({ editable: { ...e, saving: false } })
+    }
+  },
+
+  /** AI Agent 任务执行核心（不含用户气泡、不含 SQL 路径） */
+  async runAgentTask(request, runId = newRunId(), attachments = []) {
+    const conn = get().activeConn!
+    clearStopped()
+    // 每个 AI 任务也产生独立的结果标签，便于保留/对比多次查询结果
+    // 记录上一活动标签：任务失败时把它的结果保留到新标签，避免结果区被清空
+    const prevTabId = get().activeResultTabId
+    const prevTab = prevTabId ? get().resultTabs.find((x) => x.id === prevTabId) : null
+    const aiTabId = get().openResultTab(null)
+    set({ aiRunning: true, aiSuccess: false })
+    const unsub = api.ai.onStep((step) => {
+      // 主进程为每条步骤打上 runId；旧版本未带时以本次任务补齐。
+      // mergeStep 按 (runId, id) 就地更新，杜绝跨任务同名 id 互相覆盖。
+      const tagged = step.runId ? step : { ...step, runId }
+      set((s) => ({ aiSteps: mergeStep(s.aiSteps, tagged) }))
+      if (step.type === 'sql') set({ aiLastSql: step.text, recentSqls: upsertRecentSql(get().recentSqls, step.text) })
+      if (step.data && step.data.columns) set({ aiData: step.data })
+    })
+    try {
+      const res = await api.ai.run({
+        connId: conn.id,
+        request,
+        llm: get().aiConfig,
+        dbType: normalizeDbType(conn.type),
+        attachments: attachments.length ? attachments : undefined,
+        runId,
+        contextWindow: contextWindowOf(get()),
+        lastSql: get().aiLastSql,
+        recentSqls: get().recentSqls
+      })
+      if (executionStopped) return
+      if (!res.ok) throw new Error(res.error)
+      const data = res.data!
+      set({
+        aiAnswer: data.answer,
+        aiPending: data.pendingAction ?? null,
+        // 有待确认的写操作时任务尚未结束，不显示「任务完成」
+        aiSuccess: !data.pendingAction,
+        aiData: data.data ?? get().aiData,
+        aiUsage: data.usage ?? null,
+        aiFinishedAt: data.finishedAt ?? Date.now(),
+        aiCacheHits: data.cacheHits ?? 0,
+        aiTotalCalls: data.totalCalls ?? 0
+      })
+      if (!data.pendingAction && data.data) {
+        set({
+          result: {
+            columns: data.data.columns,
+            rows: data.data.rows,
+            hasResult: true,
+            durationMs: 0
+          },
+          resultBannerError: null,
+          resultStale: false
+        })
+      } else {
+        set({ resultBannerError: null, resultStale: false })
+      }
+    } catch (e: any) {
+      if (executionStopped) return
+      // 失败也记录完成时间，供结果工具条展示
+      const errMsg = e?.message ?? String(e)
+      set({ aiError: errMsg, aiFinishedAt: Date.now(), aiSuccess: false })
+      // 结果区保留上一结果并叠加错误摘要（旧数据标记为已失效）
+      get().patchResultTab(aiTabId, {
+        result: prevTab?.result ?? null,
+        resultError: errMsg,
+        resultSql: prevTab?.resultSql ?? null
+      })
+      set({
+        result: prevTab?.result ?? null,
+        resultError: errMsg,
+        resultBannerError: errMsg,
+        resultStale: true
+      })
+    } finally {
+      unsub()
+      if (executionStopped && !stoppedNotified.has(request)) {
+        stoppedNotified.add(request)
+        set((s) => ({
+          aiSteps: mergeStep(s.aiSteps, { type: 'warn', text: 'AI 任务已被手动停止', runId })
+        }))
+      }
+      set({ aiRunning: false })
+      await get().persistAi()
+    }
+  },
+
+  async loadModels() {
+    const res = await api.app.aiDefaults()
+    if (res.ok && res.data) {
+      const d = res.data
+      const models = d.models || []
+      const activeId = d.activeId || models[0]?.id || ''
+      const active = models.find((m) => m.id === activeId)
+      set({
+        models,
+        activeModelId: activeId,
+        aiConfig: llmFromModel(active)
+      })
+    }
+  },
+
+  async setActiveModel(id) {
+    await api.ai.setActiveModel(id)
+    const m = get().models.find((x) => x.id === id)
+    set({ activeModelId: id, aiConfig: llmFromModel(m) })
+  },
+
+  async saveModels(list) {
+    await api.ai.saveModels(list)
+    await get().loadModels()
+  },
+
+  /** 多表批量操作：勾选表后一次生成 SQL 并执行，回填工具结果并续写 */
+  async approveTableBatch(operation, tables) {
+    const conn = get().activeConn
+    const pending = get().aiPending
+    if (!conn || !pending || tables.length === 0) return
+    clearStopped()
+    set({ aiPending: null, aiRunning: true, aiError: null, aiSuccess: false })
+    const runId = newRunId()
+    const unsub = api.ai.onStep((step) => {
+      const tagged = step.runId ? step : { ...step, runId }
+      set((s) => ({ aiSteps: mergeStep(s.aiSteps, tagged) }))
+    })
+    let canRefresh = false
+    try {
+      const res = await api.ai.approveTableBatch(
+        conn.id,
+        operation,
+        tables,
+        normalizeDbType(conn.type),
+        contextWindowOf(get())
+      )
+      if (executionStopped) return
+      if (!res.ok) throw new Error(res.error)
+      const data = res.data!
+      // 右侧结果集涉及的表与批量操作【无交集】→ 原样保留；
+      // 有交集且存在查询 SQL → 重新查询刷新到最新数据；否则用写操作结果替换
+      const replace = shouldReplaceResultOnWrite(
+        get().result,
+        [get().resultSql, get().aiLastSql],
+        data.executedSqls ?? []
+      )
+      canRefresh = replace && !!get().resultSql && !!get().result?.hasResult
+      set({
+        ...(canRefresh ? {} : replace ? { result: data.result } : {}),
+        aiAnswer: data.answer,
+        aiConfirmedSqls: data.executedSqls ?? [],
+        aiPending: data.pendingAction ?? null,
+        aiSuccess: !data.pendingAction,
+        aiData: data.data ?? get().aiData,
+        aiUsage: data.usage ?? null,
+        aiFinishedAt: data.finishedAt ?? Date.now(),
+        aiCacheHits: data.cacheHits ?? 0,
+        aiTotalCalls: data.totalCalls ?? 0
+      })
+    } catch (e: any) {
+      if (!executionStopped) set({ aiError: e?.message ?? String(e), aiSuccess: false, aiFinishedAt: Date.now() })
+    } finally {
+      unsub()
+      set({ aiRunning: false })
+      if (canRefresh) await get().refreshResult()
+      await get().persistAi()
+    }
+  },
+
+  /** 多条写操作方案：按用户逐条勾选的结果执行（其余跳过） */
+  async approveAiSelected(runToolCallIds: string[]) {
+    const conn = get().activeConn
+    const pending = get().aiPending
+    if (!conn || !pending) return
+    const items = pending.actions && pending.actions.length
+      ? pending.actions
+      : [{ sql: pending.sql, explanation: pending.explanation, toolCallId: pending.toolCallId }]
+    const decisions = items.map((a) => ({ toolCallId: a.toolCallId, run: runToolCallIds.includes(a.toolCallId), sql: a.sql }))
+    // sql 参数仅作兜底（主进程收到 decisions 时按 decisions 执行）；取首条勾选的语句
+    const firstRunSql = decisions.find((d) => d.run)?.sql ?? pending.sql
+    clearStopped()
+    set({ aiPending: null, aiRunning: true, aiError: null, aiSuccess: false })
+    const runId = newRunId()
+    const unsub = api.ai.onStep((step) => {
+      const tagged = step.runId ? step : { ...step, runId }
+      set((s) => ({ aiSteps: mergeStep(s.aiSteps, tagged) }))
+    })
+    let canRefresh = false
+    try {
+      const res = await api.ai.approveWrite(
+        conn.id,
+        firstRunSql,
+        normalizeDbType(conn.type),
+        contextWindowOf(get()),
+        decisions
+      )
+      if (executionStopped) return
+      if (!res.ok) throw new Error(res.error)
+      const data = res.data!
+      // 右侧结果集涉及的表与写操作【无交集】→ 原样保留；
+      // 有交集且存在查询 SQL → 重新查询刷新到最新数据；否则用写操作结果替换
+      const writeSqls = data.executedSqls ?? []
+      const replace = shouldReplaceResultOnWrite(
+        get().result,
+        [get().resultSql, get().aiLastSql],
+        writeSqls
+      )
+      canRefresh = replace && !!get().resultSql && !!get().result?.hasResult
+      set({
+        ...(canRefresh ? {} : replace ? { result: data.result } : {}),
+        aiAnswer: data.answer,
+        aiConfirmedSqls: data.executedSqls ?? [],
+        // 续写阶段又提议写操作：挂起等待用户再次确认（如继续清理其它表）
+        aiPending: data.pendingAction ?? null,
+        aiSuccess: !data.pendingAction,
+        aiData: data.data ?? get().aiData,
+        aiUsage: data.usage ?? null,
+        aiFinishedAt: data.finishedAt ?? Date.now(),
+        aiCacheHits: data.cacheHits ?? 0,
+        aiTotalCalls: data.totalCalls ?? 0
+      })
+    } catch (e: any) {
+      if (!executionStopped) set({ aiError: e?.message ?? String(e), aiSuccess: false, aiFinishedAt: Date.now() })
+    } finally {
+      unsub()
+      set({ aiRunning: false })
+      if (canRefresh) await get().refreshResult()
+      await get().persistAi()
+    }
+  },
+
+  async approveAi() {
+    const conn = get().activeConn
+    const pending = get().aiPending
+    if (!conn || !pending) return
+    clearStopped()
+    set({ aiPending: null, aiRunning: true, aiError: null, aiSuccess: false, aiCacheHits: 0, aiTotalCalls: 0 })
+    // 续写过程由主进程分配独立 runId；旧版本未带时用本次确认的标识兜底
+    const runId = newRunId()
+    const unsub = api.ai.onStep((step) => {
+      const tagged = step.runId ? step : { ...step, runId }
+      set((s) => ({ aiSteps: mergeStep(s.aiSteps, tagged) }))
+    })
+    let canRefresh = false
+    try {
+      const res = await api.ai.approveWrite(
+        conn.id,
+        pending.sql,
+        normalizeDbType(conn.type),
+        contextWindowOf(get())
+      )
+      if (executionStopped) return
+      if (!res.ok) throw new Error(res.error)
+      // 右侧结果集涉及的表与写操作【无交集】→ 原样保留；
+      // 有交集且存在查询 SQL → 重新查询刷新到最新数据；否则用写操作结果替换
+      const writeSqls = res.data!.executedSqls ?? []
+      const replace = shouldReplaceResultOnWrite(
+        get().result,
+        [get().resultSql, get().aiLastSql],
+        writeSqls
+      )
+      canRefresh = replace && !!get().resultSql && !!get().result?.hasResult
+      set({
+        ...(canRefresh ? {} : replace ? { result: res.data!.result } : {}),
+        aiAnswer: res.data!.answer,
+        aiConfirmedSqls: res.data!.executedSqls ?? [],
+        // 续写阶段又提议写操作：挂起等待用户再次确认（如继续清理其它表）
+        aiPending: res.data!.pendingAction ?? null,
+        aiSuccess: !res.data!.pendingAction,
+        aiData: res.data!.data ?? get().aiData,
+        aiUsage: res.data!.usage ?? null,
+        aiFinishedAt: res.data!.finishedAt ?? Date.now(),
+        aiCacheHits: res.data!.cacheHits ?? 0,
+        aiTotalCalls: res.data!.totalCalls ?? 0
+      })
+    } catch (e: any) {
+      if (executionStopped) return
+      set({ aiError: e?.message ?? String(e), aiFinishedAt: Date.now(), aiSuccess: false })
+    } finally {
+      unsub()
+      if (executionStopped && !stoppedNotified.has(pending.sql)) {
+        stoppedNotified.add(pending.sql)
+        set((s) => ({
+          aiSteps: mergeStep(s.aiSteps, { type: 'warn', text: '写操作执行已被手动停止', runId })
+        }))
+      }
+      set({ aiRunning: false })
+      if (canRefresh) await get().refreshResult()
+      await get().persistAi()
+    }
+  },
+
+  async stopExecution() {
+    await stopExecutionInternal(set, get)
+    // 若无在途执行（如停止信号未命中任何任务），立即复位运行态
+    if (!get().aiRunning) set({ aiRunning: false })
+  },
+
+  cancelAi() {
+    set({ aiPending: null })
+  },
+
+  async resetAi() {
+    const conn = get().activeConn
+    if (conn) {
+      await api.ai.reset(conn.id)
+      // 会话已清空：同时清掉该连接的模型调用缓存，避免再次执行同一任务时回放清理前的响应
+      await api.ai.clearCache(conn.id)
+    }
+    get().clearAi()
+  },
+
+  clearAi() {
+    set({
+          chatScrollLocked: false,
+  aiRunning: false,
+      aiSuccess: false,
+      aiSteps: [],
+      aiAnswer: '',
+      aiPending: null,
+      aiLastSql: null,
+      aiData: null,
+      aiError: null,
+      aiErrorAnalysis: null,
+      aiUsage: null,
+      aiFinishedAt: null,
+      aiRequest: null,
+      aiCacheHits: 0,
+      aiTotalCalls: 0
+    })
+  },
+
+  async persistAi() {
+    const s = get()
+    const conn = s.activeConn
+    if (!conn) return
+    await api.ai.saveHistory(conn.id, {
+      steps: s.aiSteps,
+      answer: s.aiAnswer,
+      lastSql: s.aiLastSql,
+      data: s.aiData,
+      usage: s.aiUsage,
+      finishedAt: s.aiFinishedAt,
+      request: s.aiRequest,
+      cacheHits: s.aiCacheHits,
+      totalCalls: s.aiTotalCalls,
+      success: s.aiSuccess,
+      query: s.result
+        ? {
+            result: s.result,
+            resultSql: s.resultSql,
+            page: s.page,
+            pageSize: s.pageSize,
+            total: s.total,
+            totalPages: s.totalPages,
+            paged: s.paged,
+            sort: s.sort
+          }
+        : null
+    })
+  },
+
+  async loadAiHistory(connId) {
+    const res = await api.ai.loadHistory(connId)
+    if (res.ok && res.data) {
+      const d = res.data
+      // 兼容旧持久化数据：把曾经的「（未返回内容）」占位换成「任务完成」哨兵，
+      // 避免重连后历史记录里再次出现这句无意义文案。
+      const legacyEmpty = d.answer === '（未返回内容）'
+      set({
+        aiSteps: d.steps || [],
+        aiAnswer: legacyEmpty ? TASK_DONE_TEXT : d.answer || '',
+        aiSuccess: d.success ?? legacyEmpty,
+        aiLastSql: d.lastSql ?? null,
+        aiData: d.data ?? null,
+        aiPending: null,
+        aiError: null,
+        aiUsage: d.usage ?? null,
+        aiFinishedAt: d.finishedAt ?? null,
+        aiRequest: d.request ?? null,
+        aiCacheHits: d.cacheHits ?? 0,
+        aiTotalCalls: d.totalCalls ?? 0
+      })
+      // 恢复查询结果表格快照：与 AI 对话一起在原样呈现，不重查数据库
+      const q = d.query
+      if (q && q.result) {
+        set({
+          result: q.result,
+          resultError: null,
+          resultSql: q.resultSql ?? null,
+          page: q.page ?? 1,
+          pageSize: q.pageSize ?? 100,
+          total: q.total ?? q.result.rows.length,
+          totalPages: q.totalPages ?? 1,
+          paged: q.paged ?? false,
+          sort: q.sort ?? null
+        })
+        await get().syncEditable()
+      }
+      // 通知对话面板滚动到最新一条（重连时历史一次性灌入，自动跟随守卫不会触发）
+      set((s) => ({ historyVersion: s.historyVersion + 1 }))
+    } else {
+      get().clearAi()
+    }
+    // 恢复该连接的工作区标签（含每个标签独立的 AI/结果快照）
+    initWorkspace(set, get)
+  },
+
+  setShowConnModal(v) {
+    set({ showConnModal: v })
+  },
+  setShowModelModal(v) {
+    set({ showModelModal: v, editingModelId: v ? get().editingModelId : null })
+  },
+  /** 打开「配置模型」弹窗并预填指定模型，用于编辑已有模型 */
+  openModelModalForEdit(id) {
+    set({ showModelModal: true, editingModelId: id })
+  },
+
+  /** 启动时自动导入：免费模型（Kilo）+ 全部 WorkBuddy 账号；同步目录清单 */
+  async autoImportChannels() {
+    const res = await api.app.autoImportChannels()
+    if (!res.ok || !res.data) {
+      set({ knownGroups: [] })
+      return { free: { name: FREE_MODEL_GROUP, count: 0 }, workbuddy: [] }
+    }
+    const d = res.data
+    set({
+      knownGroups: [
+        { name: d.free.name, kind: 'free' },
+        ...d.workbuddy.map((w) => ({ name: w.name, kind: 'workbuddy' as const, accountId: w.accountId }))
+      ]
+    })
+    await get().loadModels()
+    return d
+  },
+  /** 刷新「Our Free Model」目录（只重建该目录，不动其它目录） */
+  async refreshFreeModels() {
+    const res = await api.ai.refreshFreeModels()
+    if (!res.ok) throw new Error(res.error || '刷新失败')
+    const d = res.data!
+    await get().loadModels()
+    set({ knownGroups: upsertGroup(get().knownGroups, { name: d.name, kind: 'free' }) })
+    return d
+  },
+  /** 刷新单个 WorkBuddy 账号目录（只重建该账号的组） */
+  async refreshWorkbuddyAccount(accountId: string) {
+    const res = await api.ai.refreshWorkbuddyAccount(accountId)
+    if (!res.ok) throw new Error(res.error || '刷新失败')
+    const d = res.data!
+    await get().loadModels()
+    set({ knownGroups: upsertGroup(get().knownGroups, { name: d.name, kind: 'workbuddy', accountId }) })
+    return d
+  },
+  /** 按需读取积分余量：目录悬停时调用；失败只记录错误，不影响列表 */
+  async loadCredits(accountId: string) {
+    if (!accountId) return
+    const hit = get().credits[accountId]
+    if (hit && !hit.error && hit.total !== undefined) return
+    set({ credits: { ...get().credits, [accountId]: { ...hit, loading: true } } })
+    try {
+      const res = await api.ai.workbuddyCredits(accountId)
+      if (!res.ok) throw new Error(res.error || '积分查询失败')
+      const d = res.data!
+      set({
+        credits: {
+          ...get().credits,
+          [accountId]: { total: d.total, expiringSoon: d.expiringSoon, nickname: d.nickname }
+        }
+      })
+    } catch (e: any) {
+      set({
+        credits: {
+          ...get().credits,
+          [accountId]: { ...get().credits[accountId], loading: false, error: e?.message ?? String(e) }
+        }
+      })
+    }
+  },
+  setTheme(t) {
+    applyTheme(t)
+    try {
+      localStorage.setItem(THEME_KEY, t)
+    } catch {
+      /* 存储不可用时忽略，仅本次会话生效 */
+    }
+    set({ theme: t })
+  },
+
+  async addWorkspaceTab() {
+    await get().persistAi()
+    captureActiveTab(set, get)
+    const s = get()
+    const id = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    const empty = emptyWorkspaceSnapshot()
+    const n = s.workspaceTabs.length + 1
+    set({
+      workspaceTabs: [...s.workspaceTabs, { id, title: `会话 ${n}` }],
+      activeWorkspaceTabId: id,
+      workspaceSnapshots: { ...s.workspaceSnapshots, [id]: empty },
+      restoringResult: true,
+      ...applyWorkspaceSnapshot(empty)
+    })
+    // 恢复快照期间抑制「结果字段 → 结果标签」自动同步
+    set({ restoringResult: false })
+    persistWorkspace(get)
+  },
+
+  async closeWorkspaceTabs(ids) {
+    for (const id of ids) {
+      await get().removeWorkspaceTab(id)
+    }
+  },
+
+  async removeWorkspaceTab(id) {
+    const s = get()
+    const idx = s.workspaceTabs.findIndex((t) => t.id === id)
+    if (idx < 0) return
+    // 只有一个标签时不让右侧变空：清空为新的空白工作区（接口语义仍是“删除当前内容”）
+    if (s.workspaceTabs.length === 1) {
+      await get().persistAi()
+      const empty = emptyWorkspaceSnapshot()
+      set({
+        workspaceTabs: [{ id, title: '会话 1' }],
+        activeWorkspaceTabId: id,
+        workspaceSnapshots: { [id]: empty },
+        restoringResult: true,
+        ...applyWorkspaceSnapshot(empty)
+      })
+      set({ restoringResult: false })
+      persistWorkspace(get)
+      return
+    }
+    if (s.activeWorkspaceTabId === id) {
+      await get().persistAi()
+      captureActiveTab(set, get)
+    }
+    const cur = get()
+    const tabs = cur.workspaceTabs.filter((t) => t.id !== id)
+    const snapshots = { ...cur.workspaceSnapshots }
+    delete snapshots[id]
+    const activeId = cur.activeWorkspaceTabId === id
+      ? tabs[Math.min(idx, tabs.length - 1)].id
+      : cur.activeWorkspaceTabId
+    const patch: Partial<State> = {
+      workspaceTabs: tabs,
+      activeWorkspaceTabId: activeId,
+      workspaceSnapshots: snapshots
+    }
+    if (activeId !== cur.activeWorkspaceTabId) {
+      Object.assign(patch, { restoringResult: true }, applyWorkspaceSnapshot(snapshots[activeId] ?? emptyWorkspaceSnapshot()))
+    }
+    set(patch)
+    if (patch.restoringResult) set({ restoringResult: false })
+    persistWorkspace(get)
+  },
+
+  async selectWorkspaceTab(id) {
+    const s = get()
+    if (id === s.activeWorkspaceTabId || !s.workspaceTabs.some((t) => t.id === id)) return
+    // 执行中的步骤流只能归属当前标签；运行期禁止切换，避免串台
+    if (s.aiRunning || s.runningSql) return
+    await get().persistAi()
+    captureActiveTab(set, get)
+    const cur = get()
+    const snap = cur.workspaceSnapshots[id] ?? emptyWorkspaceSnapshot()
+    set({ activeWorkspaceTabId: id, restoringResult: true, ...applyWorkspaceSnapshot(snap) })
+    set({ restoringResult: false })
+    persistWorkspace(get)
+  },
+
+  renameWorkspaceTab(id, title) {
+    const s = get()
+    const t = title.trim().slice(0, 40)
+    if (!t) return
+    set({ workspaceTabs: s.workspaceTabs.map((x) => x.id === id ? { ...x, title: t } : x) })
+    persistWorkspace(get)
+  }
+}))
+
+/**
+ * 自动把「全局结果字段」的变化写回当前活动结果标签。
+ * 这样所有既有 action（执行 SQL / 翻页 / 排序 / 行编辑…）无需逐个改造，
+ * 每个结果标签都能保存自己的一套结果状态；切换标签时再整体恢复。
+ * restoringResult 期间（恢复工作区快照）跳过，避免把快照数据写进错误标签。
+ */
+let resultSyncing = false
+useStore.subscribe((s, prev) => {
+  if (resultSyncing || s.restoringResult || s.activeResultTabId == null) return
+  const changed =
+    s.result !== prev.result ||
+    s.resultError !== prev.resultError ||
+    s.resultSql !== prev.resultSql ||
+    s.page !== prev.page ||
+    s.total !== prev.total ||
+    s.totalPages !== prev.totalPages ||
+    s.paged !== prev.paged ||
+    s.sort !== prev.sort ||
+    s.editable !== prev.editable
+  if (!changed) return
+  const id = s.activeResultTabId
+  resultSyncing = true
+  useStore.setState((st) => ({
+    resultTabs: st.resultTabs.map((t) =>
+      t.id === id
+        ? {
+            ...t,
+            result: st.result,
+            resultError: st.resultError,
+            resultSql: st.resultSql,
+            page: st.page,
+            total: st.total,
+            totalPages: st.totalPages,
+            paged: st.paged,
+            sort: st.sort,
+            editable: st.editable
+          }
+        : t
+    )
+  }))
+  resultSyncing = false
+})

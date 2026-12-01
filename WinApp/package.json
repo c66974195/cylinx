@@ -1,0 +1,93 @@
+{
+  "name": "cylinx-win",
+  "version": "0.1.0",
+  "description": "Cylinx Windows 版：Navicat 风格 AI 数据库可视化管理工具（Electron + 多数据库 + AI Agent）",
+  "main": "dist-electron/main.js",
+  "author": "wigo",
+  "license": "MIT",
+  "build": {
+    "appId": "com.wigo.cylinx",
+    "productName": "Cylinx",
+    "copyright": "Copyright © 2026 wigo",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*"
+    ],
+    "artifactName": "${productName}-${version}-win-${arch}.${ext}",
+    "npmRebuild": false,
+    "win": {
+      "icon": "build/icon.ico",
+      "target": "nsis",
+      "signAndEditExecutable": true,
+      "signExecutable": false,
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "include": "scripts/installer.nsh",
+      "shortcutName": "Cylinx",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "uninstallDisplayName": "Cylinx",
+      "artifactName": "${productName}-${version}-win-${arch}-Setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-win-${arch}-Portable.${ext}"
+    }
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "dist:win": "npm run build && electron-builder --win --x64",
+    "dist:win:portable": "npm run build && electron-builder --win --x64 --win portable",
+    "dist:win:dir": "npm run build && electron-builder --win --x64 --dir",
+    "test:agent": "tsx electron/agentTest.ts",
+    "test:logic": "tsx electron/logicTest.ts",
+    "test": "npm run test:agent && npm run test:logic",
+    "icon": "python3 scripts/make-ico.py",
+    "distribute": "bash scripts/build-win.sh"
+  },
+  "dependencies": {
+    "@codemirror/lang-sql": "^6.7.0",
+    "@uiw/react-codemirror": "^4.23.0",
+    "ioredis": "^6.0.0",
+    "mongodb": "^7.9.0",
+    "mssql": "^12.7.14",
+    "mysql2": "^3.11.0",
+    "oracledb": "^26.0.0",
+    "pg": "^8.23.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "xlsx": "^0.18.5",
+    "zustand": "^4.5.5"
+  },
+  "devDependencies": {
+    "@types/mssql": "^12.3.0",
+    "@types/node": "^22.5.0",
+    "@types/oracledb": "^26.0.1",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "electron": "^33.0.0",
+    "electron-builder": "^26.18.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.0",
+    "vite-plugin-electron": "^0.29.0",
+    "vite-plugin-electron-renderer": "^0.14.0"
+  }
+}
