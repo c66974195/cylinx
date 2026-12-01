@@ -2766,9 +2766,9 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
     ok('新建组与配置模型同行且样式一致',
       /dd-foot-actions/.test(panelSrc) && /dd-item dd-config[\s\S]{0,200}新建组/.test(panelSrc) &&
         /\.dd-foot-actions \{[\s\S]*?display: flex/.test(cssSrc) && /\.dd-config \{[\s\S]*?flex: 1/.test(cssSrc))
-    ok('新建组与配置模型采用不同配色区分',
-      /dd-newgroup-btn/.test(panelSrc) && /\.dd-config\.dd-newgroup-btn \{[\s\S]*?background: var\(--accent\)/.test(cssSrc) &&
-        /\.dd-config \{[\s\S]*?background: var\(--accent2-soft\)/.test(cssSrc))
+    ok('新建组与配置模型样式完全一致（无独立覆盖样式）',
+      !/dd-newgroup-btn/.test(panelSrc) && !/\.dd-config\.dd-newgroup-btn/.test(cssSrc) &&
+        /dd-item dd-config[\s\S]{0,120}新建组/.test(panelSrc))
     ok('分组标题（含未分组/WorkBuddy/免费模型）统一底色',
       /\.dd-group-title \{[\s\S]*?background: var\(--bg3\)/.test(cssSrc) &&
         /\.dd-group-title:hover \{ background: var\(--bg4\)/.test(cssSrc))

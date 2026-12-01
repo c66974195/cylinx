@@ -1165,7 +1165,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                             配置模型
                           </div>
                           {newGroupOpen ? (
-                            <div className="dd-item dd-config dd-newgroup-btn dd-newgrp-form">
+                            <div className="dd-item dd-config dd-newgrp-form">
                               <input
                                 autoFocus
                                 placeholder="输入组名，回车确定"
@@ -1186,7 +1186,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                               />
                             </div>
                           ) : (
-                            <div className="dd-item dd-config dd-newgroup-btn" onClick={() => setNewGroupOpen(true)}>
+                            <div className="dd-item dd-config" onClick={() => setNewGroupOpen(true)}>
                               新建组
                             </div>
                           )}

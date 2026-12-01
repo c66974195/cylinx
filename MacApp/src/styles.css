@@ -3020,14 +3020,7 @@ html[data-theme='dark'] .dd-icon {
   border-radius: 8px;
 }
 .dd-config:hover { background: var(--bg4); }
-/* 新建组：主色实心填充，与「配置模型」的绿色软底形成明显区分 */
-.dd-config.dd-newgroup-btn {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-.dd-config.dd-newgroup-btn:hover { filter: brightness(1.12); background: var(--accent); }
-.dd-config.dd-newgrp-form { padding: 4px; background: var(--accent-soft); }
+.dd-config.dd-newgrp-form { padding: 4px; }
 .dd-config.dd-newgrp-form input {
   width: 100%;
   min-width: 0;
