@@ -2772,6 +2772,13 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
     ok('分组标题（含未分组/WorkBuddy/免费模型）统一底色',
       /\.dd-group-title \{[\s\S]*?background: var\(--bg3\)/.test(cssSrc) &&
         /\.dd-group-title:hover \{ background: var\(--bg4\)/.test(cssSrc))
+    ok('模型组拖动排序：无上下箭头，组标题可拖 + 插入线',
+      /reorderModelGroup: \(sourceId: string, targetId: string \| null\) => void/.test(storeSrc) &&
+        /reorderModelGroup\(sourceId, targetId\)/.test(storeSrc) &&
+        !/title="上移"/.test(panelSrc) && !/title="下移"/.test(panelSrc) &&
+        /draggable=\{!renameGroupId \|\| renameGroupId !== g\.id\}/.test(panelSrc) &&
+        /groupDropTarget/.test(panelSrc) &&
+        /\.group-drop-before/.test(cssSrc))
   }
 
 console.log('')

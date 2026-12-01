@@ -574,7 +574,8 @@ interface State {
   renameModelGroup: (id: string, name: string) => void
   deleteModelGroup: (id: string) => void
   setModelGroupColor: (id: string, color?: string) => void
-  moveModelGroup: (id: string, dir: -1 | 1) => void
+  /** 模型组拖动排序：把 sourceId 组放到 targetId 组之前（targetId 为空则放到末尾） */
+  reorderModelGroup: (sourceId: string, targetId: string | null) => void
   /** 把模型移入指定组（null = 未分组）；内置渠道模型禁止移动 */
   moveModelToGroup: (modelId: string, groupId: string | null) => void
   /** 组内模型重排：把 sourceId 放到 targetId 之前（targetId 为空则放到末尾） */
@@ -2115,15 +2116,15 @@ export const useStore = create<State>((set, get) => ({
       groups: get().modelGroups.map((g) => (g.id === id ? { ...g, color } : g))
     })
   },
-  moveModelGroup(id, dir) {
+  reorderModelGroup(sourceId, targetId) {
     const sorted = [...get().modelGroups].sort((a, b) => a.order - b.order)
-    const i = sorted.findIndex((g) => g.id === id)
-    const j = i + dir
-    if (i < 0 || j < 0 || j >= sorted.length) return
-    const ai = sorted[i].order, bj = sorted[j].order
-    sorted[i].order = bj
-    sorted[j].order = ai
-    void get().saveModels({ models: get().models, activeId: get().activeModelId, groups: sorted })
+    const from = sorted.findIndex((g) => g.id === sourceId)
+    if (from < 0 || sourceId === targetId) return
+    const [moved] = sorted.splice(from, 1)
+    const at = targetId ? sorted.findIndex((g) => g.id === targetId) : sorted.length
+    sorted.splice(at < 0 ? sorted.length : at, 0, moved)
+    const groups = sorted.map((g, i) => ({ ...g, order: i }))
+    void get().saveModels({ models: get().models, activeId: get().activeModelId, groups })
   },
   moveModelToGroup(modelId, groupId) {
     const m = get().models.find((x) => x.id === modelId)

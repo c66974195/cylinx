@@ -3379,6 +3379,11 @@ html[data-theme='dark'] .dd-icon {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+/* 模型组拖动排序：拖拽中淡化，目标组上方插入线 */
+.group-dropzone.group-dragging > .dd-group-title { opacity: .4; cursor: grabbing; }
+.dd-group-title[draggable='true'] { cursor: grab; }
+.group-dropzone.group-drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.dd-drop-end.group-drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .group-dropzone > div[onDragOver] { transition: background .12s; }
 .dd-item.dragging { opacity: .4; }
 .dd-item[draggable='true'] { cursor: grab; }

@@ -422,7 +422,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
   const renameModelGroup = useStore((s) => s.renameModelGroup)
   const deleteModelGroup = useStore((s) => s.deleteModelGroup)
   const setModelGroupColor = useStore((s) => s.setModelGroupColor)
-  const moveModelGroup = useStore((s) => s.moveModelGroup)
+  const reorderModelGroup = useStore((s) => s.reorderModelGroup)
   const moveModelToGroup = useStore((s) => s.moveModelToGroup)
   const reorderModelsInGroup = useStore((s) => s.reorderModelsInGroup)
   const openModelModalForEdit = useStore((s) => s.openModelModalForEdit)
@@ -449,6 +449,9 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
   const [dragModelId, setDragModelId] = useState<string | null>(null)
   const [dragOverGroup, setDragOverGroup] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<{ groupId: string | null; modelId: string | null } | null>(null)
+  // 模型组拖动排序：dragging 的组 id + 当前拖拽悬停的目标组 id（null=末尾）
+  const [dragGroupId, setDragGroupId] = useState<string | null>(null)
+  const [groupDropTarget, setGroupDropTarget] = useState<string | null>(null)
   // 组内联重命名：正在编辑的组 id
   const [renameGroupId, setRenameGroupId] = useState<string | null>(null)
   const [renameGroupValue, setRenameGroupValue] = useState('')
@@ -1201,11 +1204,41 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                     const items = bucket?.items || []
                     const open = expandedGroups.includes(g.id)
                     return (
-                      <div key={g.id} className={'group-dropzone' + (dragOverGroup === g.id ? ' drag-over' : '')}>
+                      <div key={g.id} className={'group-dropzone' +
+                          (dragOverGroup === g.id ? ' drag-over' : '') +
+                          (dragGroupId === g.id ? ' group-dragging' : '') +
+                          (groupDropTarget === g.id ? ' group-drop-before' : '')}
+                        onDragOver={(e) => {
+                          if (!dragGroupId || dragGroupId === g.id) return
+                          e.preventDefault()
+                          e.stopPropagation()
+                          e.dataTransfer.dropEffect = 'move'
+                          setGroupDropTarget(g.id)
+                        }}
+                        onDragLeave={(e) => {
+                          if (!e.currentTarget.contains(e.relatedTarget as Node)) setGroupDropTarget((v) => (v === g.id ? null : v))
+                        }}
+                        onDrop={(e) => {
+                          if (!dragGroupId || dragGroupId === g.id) return
+                          e.preventDefault()
+                          e.stopPropagation()
+                          const id = e.dataTransfer.getData('text/plain') || dragGroupId
+                          setGroupDropTarget(null)
+                          setDragGroupId(null)
+                          if (id) reorderModelGroup(id, g.id)
+                        }}
+                      >
                         <div className="dd-separator" />
                         <div
                           className={'dd-group-title' + (open ? '' : ' collapsed')}
-                          role="button" tabIndex={0} title="展开 / 收起"
+                          role="button" tabIndex={0} title="展开 / 收起，拖动可排序"
+                          draggable={!renameGroupId || renameGroupId !== g.id}
+                          onDragStart={(e) => {
+                            setDragGroupId(g.id)
+                            e.dataTransfer.setData('text/plain', g.id)
+                            e.dataTransfer.effectAllowed = 'move'
+                          }}
+                          onDragEnd={() => { setDragGroupId(null); setGroupDropTarget(null) }}
                           onClick={() => toggleGroup(g.id)}
                           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup(g.id) } }}
                         >
@@ -1239,8 +1272,6 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                               <button title="在此组添加模型" onClick={(e) => { e.stopPropagation(); openModelModalForGroup(g.id); setModelOpen(false) }}>＋</button>
                               <button title="重命名" onClick={(e) => { e.stopPropagation(); setRenameGroupId(g.id); setRenameGroupValue(g.name) }}>✎</button>
                               <button title="标识色" onClick={(e) => { e.stopPropagation(); setColorGroupId(colorGroupId === g.id ? null : g.id) }}>●</button>
-                              <button title="上移" onClick={(e) => { e.stopPropagation(); moveModelGroup(g.id, -1) }}>↑</button>
-                              <button title="下移" onClick={(e) => { e.stopPropagation(); moveModelGroup(g.id, 1) }}>↓</button>
                               <button className="danger" title="删除组" onClick={(e) => { e.stopPropagation(); setDelGroupId(g.id) }}>🗑</button>
                             </span>
                           )}
@@ -1257,12 +1288,14 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                           onDragOver={(e) => {
                             if (!dragModelId) return
                             e.preventDefault()
+                            e.stopPropagation()
                             e.dataTransfer.dropEffect = 'move'
                             setDragOverGroup(g.id)
                           }}
                           onDragLeave={() => setDragOverGroup((v) => (v === g.id ? null : v))}
                           onDrop={(e) => {
                             e.preventDefault()
+                            e.stopPropagation()
                             setDragOverGroup(null)
                             setDropTarget(null)
                             const id = e.dataTransfer.getData('text/plain') || dragModelId
@@ -1276,8 +1309,15 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                           {open && items.map((m) => renderModelItem(m, { edit: true, draggable: true, groupId: g.id, reorderable: true }))}
                           {open && (
                             <div
-                              className={'dd-drop-end' + (dropTarget?.groupId === g.id && dropTarget?.modelId === '__end__' ? ' drop-before' : '')}
+                              className={'dd-drop-end' + (dropTarget?.groupId === g.id && dropTarget?.modelId === '__end__' ? ' drop-before' : '') + (groupDropTarget === '__end__' ? ' group-drop-before' : '')}
                               onDragOver={(e) => {
+                                if (dragGroupId) {
+                                  e.preventDefault()
+                                  e.stopPropagation()
+                                  e.dataTransfer.dropEffect = 'move'
+                                  setGroupDropTarget('__end__')
+                                  return
+                                }
                                 if (!dragModelId) return
                                 e.preventDefault()
                                 e.stopPropagation()
@@ -1286,6 +1326,15 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                                 setDropTarget({ groupId: g.id, modelId: '__end__' })
                               }}
                               onDrop={(e) => {
+                                if (dragGroupId) {
+                                  e.preventDefault()
+                                  e.stopPropagation()
+                                  const id = e.dataTransfer.getData('text/plain') || dragGroupId
+                                  setGroupDropTarget(null)
+                                  setDragGroupId(null)
+                                  if (id) reorderModelGroup(id, null)
+                                  return
+                                }
                                 e.preventDefault()
                                 e.stopPropagation()
                                 const id = e.dataTransfer.getData('text/plain') || dragModelId
