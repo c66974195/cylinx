@@ -18,6 +18,7 @@ export function ModelModal() {
   const models = useStore((s) => s.models)
   const activeModelId = useStore((s) => s.activeModelId)
   const editingModelId = useStore((s) => s.editingModelId)
+  const modelGroups = useStore((s) => s.modelGroups)
   const saveModels = useStore((s) => s.saveModels)
 
   const [name, setName] = useState('')
@@ -26,6 +27,7 @@ export function ModelModal() {
   const [model, setModel] = useState('gpt-4o-mini')
   const [contextWindow, setContextWindow] = useState(String(DEFAULT_CONTEXT_WINDOW))
   const [maxOutput, setMaxOutput] = useState(String(DEFAULT_MAX_OUTPUT))
+  const [groupId, setGroupId] = useState('')
   const [autoFilled, setAutoFilled] = useState(false)
   const [busy, setBusy] = useState(false)
   const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -45,6 +47,7 @@ export function ModelModal() {
       const defaults = inferModelDefaults(src.model, src.baseURL)
       setContextWindow(String(src.contextWindow || defaults.contextWindow))
       setMaxOutput(String(src.maxOutput || defaults.maxOutput))
+      setGroupId(src.groupId || '')
     } else {
       setName('')
       setApiKey('')
@@ -53,6 +56,8 @@ export function ModelModal() {
       const defaults = inferModelDefaults('gpt-4o-mini', 'https://api.openai.com/v1')
       setContextWindow(String(defaults.contextWindow))
       setMaxOutput(String(defaults.maxOutput))
+      // 由 AiPanel「在此组添加模型」预选组：store 里记录 pendingModelGroupId
+      setGroupId(useStore.getState().pendingModelGroupId || '')
     }
     setAutoFilled(false)
     setTestMsg(null)
@@ -88,6 +93,7 @@ export function ModelModal() {
     const nextActive =
       activeModelId === editingModelId ? others[0]?.id || '' : activeModelId
     await saveModels({ models: others, activeId: nextActive })
+    useStore.getState().setPendingModelGroupId(null)
     setShow(false)
   }
 
@@ -136,11 +142,14 @@ export function ModelModal() {
       baseURL: baseURL.trim(),
       model: model.trim(),
       contextWindow: Math.floor(windowNum),
-      maxOutput: Math.floor(outputNum)
+      maxOutput: Math.floor(outputNum),
+      groupId: groupId || undefined,
+      group: undefined
     }
     // 将当前模型合并回列表（编辑则替换同 id，新增则追加）后整体保存
     const others = models.filter((m) => m.id !== edited.id)
     await saveModels({ models: [...others, edited], activeId: activeModelId })
+    useStore.getState().setPendingModelGroupId(null)
     setShow(false)
   }
 
@@ -206,6 +215,13 @@ export function ModelModal() {
             placeholder="16384"
             onChange={(e) => setMaxOutput(e.target.value)}
           />
+          <label>所属组</label>
+          <select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+            <option value="">未分组</option>
+            {[...modelGroups].sort((a, b) => a.order - b.order).map((g) => (
+              <option key={g.id} value={g.id}>{g.name}</option>
+            ))}
+          </select>
           <div className="model-field-hint">修改模型名或 Base URL 会自动填入推荐值，可手动覆盖</div>
 
           {testMsg && (

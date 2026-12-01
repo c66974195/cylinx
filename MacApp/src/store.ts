@@ -21,6 +21,7 @@ import type {
   PendingAction,
   AiConfig,
   ModelConfig,
+  ModelGroup,
   ModelList,
   TokenUsage,
   TableSchema,
@@ -421,7 +422,11 @@ interface State {
   restoringResult: boolean
   // AI
   models: ModelConfig[]
+  /** 自定义模型组（下拉菜单可增删改名/排序/改色，模型可拖入切换） */
+  modelGroups: ModelGroup[]
   activeModelId: string
+  /** 新建模型时预选的所属组（由下拉组标题的 ＋ 设置，ModelModal 消费后清空） */
+  pendingModelGroupId: string | null
   /** 当前选中模型对应的 AiConfig（供执行调用） */
   aiConfig: AiConfig
   /** 滚动锁：查询执行期间为 true，AI 对话区不自动滚动（保持用户当前查看位置） */
@@ -564,6 +569,16 @@ interface State {
   loadModels: () => Promise<void>
   setActiveModel: (id: string) => Promise<void>
   saveModels: (list: ModelList) => Promise<void>
+  /** 模型组管理 */
+  addModelGroup: (name: string) => void
+  renameModelGroup: (id: string, name: string) => void
+  deleteModelGroup: (id: string) => void
+  setModelGroupColor: (id: string, color?: string) => void
+  moveModelGroup: (id: string, dir: -1 | 1) => void
+  /** 把模型移入指定组（null = 未分组）；内置渠道模型禁止移动 */
+  moveModelToGroup: (modelId: string, groupId: string | null) => void
+  /** 组内模型重排：把 sourceId 放到 targetId 之前（targetId 为空则放到末尾） */
+  reorderModelsInGroup: (sourceId: string, targetId: string | null, groupId: string | null) => void
   approveAi: () => Promise<void>
   /** 多条写操作逐条确认：runToolCallIds 为要执行的 toolCallId 集合 */
   approveAiSelected: (runToolCallIds: string[]) => Promise<void>
@@ -580,6 +595,9 @@ interface State {
   loadAiHistory: (connId: string) => Promise<void>
   setShowConnModal: (v: boolean) => void
   setShowModelModal: (v: boolean) => void
+  /** 打开新增模型弹窗并预选所属组 */
+  openModelModalForGroup: (groupId: string) => void
+  setPendingModelGroupId: (id: string | null) => void
   openModelModalForEdit: (id: string) => void
   /** 启动时自动导入免费模型 + 全部 WorkBuddy 账号，返回目录清单 */
   autoImportChannels: () => Promise<{
@@ -781,6 +799,8 @@ export const useStore = create<State>((set, get) => ({
   resultTabSeq: 0,
   restoringResult: false,
   models: [],
+  modelGroups: [],
+  pendingModelGroupId: null,
   activeModelId: '',
   aiConfig: { apiKey: '', baseURL: '', model: '' },
   chatScrollLocked: false,
@@ -2039,6 +2059,7 @@ export const useStore = create<State>((set, get) => ({
       const active = models.find((m) => m.id === activeId)
       set({
         models,
+        modelGroups: d.groups || [],
         activeModelId: activeId,
         aiConfig: llmFromModel(active)
       })
@@ -2052,8 +2073,89 @@ export const useStore = create<State>((set, get) => ({
   },
 
   async saveModels(list) {
-    await api.ai.saveModels(list)
+    // 未显式传 groups 时保留当前内存中的分组，避免编辑模型时误清空分组
+    await api.ai.saveModels({ ...list, groups: list.groups ?? get().modelGroups })
     await get().loadModels()
+  },
+
+  addModelGroup(name) {
+    const trimmed = name.trim()
+    if (!trimmed) return
+    const groups = get().modelGroups
+    if (groups.some((g) => g.name === trimmed)) return // 同名组不重复创建
+    void get().saveModels({
+      models: get().models,
+      activeId: get().activeModelId,
+      groups: [...groups, { id: 'g_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: trimmed, order: groups.length }]
+    })
+  },
+  renameModelGroup(id, name) {
+    const trimmed = name.trim()
+    if (!trimmed) return
+    void get().saveModels({
+      models: get().models,
+      activeId: get().activeModelId,
+      groups: get().modelGroups.map((g) => (g.id === id ? { ...g, name: trimmed } : g))
+    })
+  },
+  deleteModelGroup(id) {
+    const groups = get().modelGroups
+    // 删组后组内模型移到「未分组」：清 groupId 与旧 group 字符串
+    const models = get().models.map((m) => (m.groupId === id ? { ...m, groupId: undefined, group: undefined } : m))
+    void get().saveModels({
+      models,
+      activeId: get().activeModelId,
+      groups: groups.filter((g) => g.id !== id)
+    })
+  },
+  setModelGroupColor(id, color) {
+    void get().saveModels({
+      models: get().models,
+      activeId: get().activeModelId,
+      groups: get().modelGroups.map((g) => (g.id === id ? { ...g, color } : g))
+    })
+  },
+  moveModelGroup(id, dir) {
+    const sorted = [...get().modelGroups].sort((a, b) => a.order - b.order)
+    const i = sorted.findIndex((g) => g.id === id)
+    const j = i + dir
+    if (i < 0 || j < 0 || j >= sorted.length) return
+    const ai = sorted[i].order, bj = sorted[j].order
+    sorted[i].order = bj
+    sorted[j].order = ai
+    void get().saveModels({ models: get().models, activeId: get().activeModelId, groups: sorted })
+  },
+  moveModelToGroup(modelId, groupId) {
+    const m = get().models.find((x) => x.id === modelId)
+    // 内置渠道模型（channelKey=free 或 wb:*）不能移动
+    if (!m || (m.channelKey && (m.channelKey === 'free' || m.channelKey.startsWith('wb:')))) return
+    const models = get().models.map((x) =>
+      x.id === modelId ? { ...x, groupId: groupId || undefined, group: undefined } : x
+    )
+    void get().saveModels({ models, activeId: get().activeModelId, groups: get().modelGroups })
+  },
+  /** 组内模型重排：把 sourceId 放到 targetId 之前（targetId 为空则放到末尾） */
+  reorderModelsInGroup(sourceId, targetId, groupId) {
+    const all = get().models
+    const source = all.find((x) => x.id === sourceId)
+    if (!source || sourceId === targetId) return
+    if (source.channelKey && (source.channelKey === 'free' || source.channelKey.startsWith('wb:'))) return
+    const gidOf = (m: any) => m.groupId || null
+    if (gidOf(source) !== groupId) return // 只重排当前组内的模型
+    // 目标必须同一组（防止把模型拖到别的组却没走 moveModelToGroup）
+    if (targetId) {
+      const target = all.find((x) => x.id === targetId)
+      if (!target || gidOf(target) !== groupId) return
+    }
+    const groupModels = all.filter((m) => gidOf(m) === groupId)
+    const reordered = groupModels.filter((m) => m.id !== sourceId)
+    const at = targetId ? reordered.findIndex((m) => m.id === targetId) : reordered.length
+    reordered.splice(at < 0 ? reordered.length : at, 0, source)
+    // 用重排后的顺序替换原数组中属于该组的模型，其它模型保持原位
+    const idSet = new Set(reordered.map((m) => m.id))
+    let ri = 0
+    const models = all.map((m) => (gidOf(m) === groupId && idSet.has(m.id) ? reordered[ri++] : m))
+    void get().saveModels({ models, activeId: get().activeModelId, groups: get().modelGroups })
   },
 
   /** 多表批量操作：勾选表后一次生成 SQL 并执行，回填工具结果并续写 */
@@ -2353,11 +2455,17 @@ export const useStore = create<State>((set, get) => ({
     set({ showConnModal: v })
   },
   setShowModelModal(v) {
-    set({ showModelModal: v, editingModelId: v ? get().editingModelId : null })
+    set({ showModelModal: v, editingModelId: v ? get().editingModelId : null, pendingModelGroupId: v ? get().pendingModelGroupId : null })
+  },
+  openModelModalForGroup(groupId) {
+    set({ showModelModal: true, editingModelId: null, pendingModelGroupId: groupId })
+  },
+  setPendingModelGroupId(id) {
+    set({ pendingModelGroupId: id })
   },
   /** 打开「配置模型」弹窗并预填指定模型，用于编辑已有模型 */
   openModelModalForEdit(id) {
-    set({ showModelModal: true, editingModelId: id })
+    set({ showModelModal: true, editingModelId: id, pendingModelGroupId: null })
   },
 
   /** 启动时自动导入：免费模型（Kilo）+ 全部 WorkBuddy 账号；同步目录清单 */

@@ -3,6 +3,28 @@ import { promises as fsp } from 'node:fs'
 import path from 'node:path'
 import { app } from 'electron'
 import { inferModelDefaults } from './modelDefaults'
+import { FREE_MODEL_GROUP, WORKBUDDY_GROUP } from '../src/types'
+
+/** 旧配置里自定义 group 字符串自动升级为自定义组（渠道组保持不变） */
+export function migrateLegacyGroups(models: ModelConfig[], groups: ModelGroup[]): { models: ModelConfig[]; groups: ModelGroup[] } {
+  const isChannel = (name: string) => name === FREE_MODEL_GROUP || name.startsWith(WORKBUDDY_GROUP)
+  let changed = false
+  const nextGroups = groups.map((g) => ({ ...g }))
+  const nextModels = models.map((m) => {
+    if (m.groupId || !m.group || isChannel(m.group)) return m
+    const name = m.group
+    let g = nextGroups.find((x) => x.name === name)
+    if (!g) {
+      g = { id: 'g_' + Math.random().toString(36).slice(2, 10), name, order: nextGroups.length }
+      nextGroups.push(g)
+      changed = true
+    }
+    changed = true
+    const { group: _old, ...rest } = m
+    return { ...rest, groupId: g.id }
+  })
+  return changed ? { models: nextModels, groups: nextGroups } : { models, groups }
+}
 
 /** 单个大模型配置 */
 export interface ModelConfig {
@@ -17,6 +39,8 @@ export interface ModelConfig {
   maxOutput?: number
   /** 所属目录（模型下拉分组标题），缺省按 baseURL 推断 */
   group?: string
+  /** 所属自定义模型组 id（对应 ModelGroup.id） */
+  groupId?: string
   /** 渠道稳定标识，刷新时按此归组 */
   channelKey?: string
   /** 模型状态标签（限时免费 / 夜间折扣 / 订阅优先 …） */
@@ -30,10 +54,19 @@ export interface ModelConfig {
 /** 默认上下文窗口容量（token） */
 export const DEFAULT_CONTEXT_WINDOW = 128000
 
-/** 模型列表 + 当前选中模型 */
+/** 自定义模型组 */
+export interface ModelGroup {
+  id: string
+  name: string
+  order: number
+  color?: string
+}
+
+/** 模型列表 + 当前选中模型 + 自定义模型组 */
 export interface ModelList {
   models: ModelConfig[]
   activeId: string
+  groups?: ModelGroup[]
 }
 
 export type AiPersistedConfig = ModelList
@@ -58,6 +91,19 @@ function envModel(): ModelConfig | null {
   }
 }
 
+/** 兼容旧配置：groups 缺失或非法时返回空数组，过滤掉缺字段的坏项 */
+function normalizeGroups(raw: unknown): ModelGroup[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter((g: any) => g && typeof g.id === 'string' && typeof g.name === 'string')
+    .map((g: any, i: number) => ({
+      id: g.id,
+      name: g.name,
+      order: typeof g.order === 'number' ? g.order : i,
+      ...(typeof g.color === 'string' ? { color: g.color } : {})
+    }))
+}
+
 /** 读取模型列表；无持久化时，若有环境变量则以其为初始项，否则返回空 */
 export function loadAiConfig(): ModelList {
   try {
@@ -80,9 +126,11 @@ export function loadAiConfig(): ModelList {
         }
       })
       const valid = models.some((m) => m.id === data.activeId)
+      const migrated = migrateLegacyGroups(models, normalizeGroups(data.groups))
       return {
-        models,
-        activeId: valid ? data.activeId : models[0]?.id || ''
+        models: migrated.models,
+        activeId: valid ? data.activeId : models[0]?.id || '',
+        groups: migrated.groups
       }
     }
   } catch {
@@ -103,7 +151,7 @@ export function loadAiConfig(): ModelList {
               : inferModelDefaults(m.model, m.baseURL).maxOutput
         }))
         const valid = models.some((m) => m.id === data.activeId)
-        return { models, activeId: valid ? data.activeId : models[0]?.id || '' }
+        return { models, activeId: valid ? data.activeId : models[0]?.id || '', groups: normalizeGroups(data.groups) }
       }
     } catch {
       // 备份也不可用：交给调用方按空处理

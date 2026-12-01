@@ -250,6 +250,8 @@ export interface ModelConfig {
   maxOutput?: number
   /** 所属目录（模型下拉分组标题）。留空时按 baseURL 推断，兼容旧配置。 */
   group?: string
+  /** 所属自定义模型组 id（对应 ModelGroup.id）；优先于旧 group 字符串 */
+  groupId?: string
   /** 渠道稳定标识（如 free / wb:<accountId>），刷新时按此归组，避免组名随账号数漂移 */
   channelKey?: string
   /** 模型状态标签（限时免费 / 夜间折扣 / 订阅优先 …），来自上游促销与会员档位 */
@@ -362,8 +364,20 @@ export function isWorkbuddyBaseUrl(baseURL: string): boolean {
   )
 }
 
-/** 模型列表与当前选中模型（用于执行窗口下拉选择） */
+/** 自定义模型组（下拉菜单里可增删改名/排序/改色，模型可拖入切换） */
+export interface ModelGroup {
+  id: string
+  name: string
+  /** 升序显示 */
+  order: number
+  /** 组标识色（十六进制） */
+  color?: string
+}
+
+/** 模型列表、当前选中模型与自定义模型组（用于执行窗口下拉选择） */
 export interface ModelList {
   models: ModelConfig[]
   activeId: string
+  /** 缺省为 []，兼容旧 aiConfig.json */
+  groups?: ModelGroup[]
 }

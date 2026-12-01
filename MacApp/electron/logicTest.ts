@@ -3,7 +3,7 @@
  * 运行：npx tsx electron/logicTest.ts
  */
 import { encrypt, safeDecrypt } from './crypto'
-import { loadAiConfig, saveAiConfig } from './configStore'
+import { loadAiConfig, saveAiConfig, migrateLegacyGroups } from './configStore'
 import {
   isReadonlySql,
   findSimilarTables,
@@ -114,7 +114,7 @@ const cfg = {
   ],
   activeId: 'm2',
 }
-saveAiConfig(cfg)
+await saveAiConfig(cfg)
 // saveAiConfig 为异步落盘（fire-and-forget），等待文件写入完成后再读取
 const cfgFile = path.join(process.cwd(), '.data', 'aiConfig.json')
 let waitMs = 0
@@ -128,6 +128,34 @@ ok('落盘内容为 2 个模型', JSON.parse(readFileSync(cfgFile, 'utf-8')).mod
 ok('保存后能读回 2 个模型', loaded.models.length === 2)
 ok('activeId 正确', loaded.activeId === 'm2')
 ok('模型字段完整', loaded.models[0].model === 'gpt-4o-mini' && loaded.models[1].baseURL.includes('deepseek'))
+
+console.log('— 2b. 自定义模型组 —')
+const groupCfg = {
+  models: [
+    { id: 'm1', name: 'GPT', apiKey: 'sk-1', baseURL: 'https://api.openai.com/v1', model: 'gpt-4o-mini', groupId: 'g1' },
+    { id: 'm2', name: 'DS', apiKey: 'sk-2', baseURL: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  ],
+  activeId: 'm1',
+  groups: [
+    { id: 'g1', name: '生产', order: 0, color: '#3b82f6' },
+    { id: 'g2', name: '测试', order: 1 },
+  ],
+}
+await saveAiConfig(groupCfg)
+const groupLoaded = loadAiConfig()
+ok('组列表落盘并读回', groupLoaded.groups?.length === 2 && groupLoaded.groups[0].name === '生产')
+ok('组颜色保留', groupLoaded.groups?.[0].color === '#3b82f6')
+ok('模型 groupId 保留', groupLoaded.models[0].groupId === 'g1')
+ok('未分组模型无 groupId', !groupLoaded.models[1].groupId)
+const legacy = migrateLegacyGroups(
+  [
+    { id: 'a', name: 'A', apiKey: '', baseURL: '', model: 'a', group: '旧目录' },
+    { id: 'b', name: 'B', apiKey: '', baseURL: 'https://ai-gateway.kilo.ai/api/v1', model: 'b', group: 'Our Free Model' },
+  ] as any,
+  []
+)
+ok('旧自定义 group 升级为 ModelGroup', legacy.groups.length === 1 && legacy.groups[0].name === '旧目录' && legacy.models[0].groupId === legacy.groups[0].id)
+ok('内置渠道组不迁移', !legacy.models[1].groupId && legacy.groups.length === 1)
 
 console.log('— 3. SQL 只读守卫 —')
 ok('SELECT 判定只读', isReadonlySql('SELECT * FROM users') === true)
@@ -2718,6 +2746,32 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
       /SHOW FULL TABLES/.test(dbSrc) && /pg_views/.test(dbSrc) && /'BASE TABLE','VIEW'/.test(dbSrc) && /ALL_VIEWS/.test(dbSrc))
     ok('别名解析支持逗号分隔的多表（FROM a t1, b t2）',
       /split\(','\)/.test(sqlCompSrc) && /clauseRe/.test(sqlCompSrc))
+  }
+
+  // ===== 组内模型拖动排序 =====
+  console.log('— 组内模型拖动排序 —')
+  {
+    const storeSrc = readFileSync(path.join(process.cwd(), 'src/store.ts'), 'utf-8')
+    const panelSrc = readFileSync(path.join(process.cwd(), 'src/components/AiPanel.tsx'), 'utf-8')
+    const cssSrc = readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf-8')
+    ok('组内排序：store reorderModelsInGroup + 同组校验 + 末尾插入',
+      /reorderModelsInGroup: \(sourceId: string, targetId: string \| null, groupId: string \| null\) => void/.test(storeSrc) &&
+        /reorderModelsInGroup\(sourceId, targetId, groupId\)/.test(storeSrc) &&
+        /gidOf\(source\) !== groupId/.test(storeSrc) &&
+        /reordered\.splice\(at/.test(storeSrc))
+    ok('组内排序：模型行拖放落点 + 插入线 + 末尾 dropzone',
+      /reorderable: true/.test(panelSrc) && /sourceGroupOf\(id\) === groupId\) reorderModelsInGroup/.test(panelSrc) &&
+        /dropTarget\?\.modelId === '__end__'/.test(panelSrc) &&
+        /\.dd-item\.drop-before/.test(cssSrc) && /\.dd-drop-end/.test(cssSrc))
+    ok('新建组与配置模型同行且样式一致',
+      /dd-foot-actions/.test(panelSrc) && /dd-item dd-config[\s\S]{0,200}新建组/.test(panelSrc) &&
+        /\.dd-foot-actions \{[\s\S]*?display: flex/.test(cssSrc) && /\.dd-config \{[\s\S]*?flex: 1/.test(cssSrc))
+    ok('新建组与配置模型采用不同配色区分',
+      /dd-newgroup-btn/.test(panelSrc) && /\.dd-config\.dd-newgroup-btn \{[\s\S]*?background: var\(--accent\)/.test(cssSrc) &&
+        /\.dd-config \{[\s\S]*?background: var\(--accent2-soft\)/.test(cssSrc))
+    ok('分组标题（含未分组/WorkBuddy/免费模型）统一底色',
+      /\.dd-group-title \{[\s\S]*?background: var\(--bg3\)/.test(cssSrc) &&
+        /\.dd-group-title:hover \{ background: var\(--bg4\)/.test(cssSrc))
   }
 
 console.log('')

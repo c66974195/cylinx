@@ -6,6 +6,7 @@ import type {
   AiConfig,
   ModelList,
   ModelConfig,
+  ModelGroup,
   AgentStep,
   PendingAction,
   Attachment,
@@ -256,6 +257,7 @@ export interface Api {
       data?: {
         models: ModelConfig[]
         activeId: string
+        groups?: ModelGroup[]
         apiKey: string
         baseURL: string
         model: string

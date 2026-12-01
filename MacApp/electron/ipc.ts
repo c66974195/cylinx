@@ -1060,6 +1060,7 @@ export function registerIpc() {
     return ok({
       models: persisted.models,
       activeId: persisted.activeId,
+      groups: persisted.groups || [],
       apiKey: active?.apiKey || '',
       baseURL: active?.baseURL || '',
       model: active?.model || ''
@@ -1078,7 +1079,7 @@ export function registerIpc() {
         rows.map((x) => ({ id: x.id, name: x.name, contextWindow: x.contextWindow, maxOutput: x.maxOutput })),
         { group: FREE_MODEL_GROUP, baseURL: FREE_MODEL_BASE_URL, apiKey: '', channelKey: 'free' }
       )
-      if (r.added > 0 || r.grouped > 0) saveAiConfig({ models: r.models, activeId: cfg.activeId })
+      if (r.added > 0 || r.grouped > 0) saveAiConfig({ models: r.models, activeId: cfg.activeId, groups: cfg.groups })
       freeCount = r.models.filter((m) => m.channelKey === 'free').length
     } catch {
       freeCount = 0
@@ -1106,7 +1107,7 @@ export function registerIpc() {
             models.map((m) => ({ id: m.id, name: m.name, contextWindow: m.contextWindow, maxOutput: m.maxOutput, badges: m.badges, description: m.description, iconUrl: m.iconUrl })),
             { group: name, baseURL: chatBaseOf(cred.domain), apiKey: cred.accessToken, channelKey: 'wb:' + cred.accountId }
           )
-          if (r.added > 0 || r.grouped > 0) saveAiConfig({ models: r.models, activeId: cfg.activeId })
+          if (r.added > 0 || r.grouped > 0) saveAiConfig({ models: r.models, activeId: cfg.activeId, groups: cfg.groups })
           count = r.models.filter((m) => m.channelKey === 'wb:' + cred.accountId).length
         } catch {
           count = 0
@@ -1197,14 +1198,17 @@ export function registerIpc() {
   })
 
   // 持久化模型列表（多模型管理，记住设置）
-  ipcMain.handle('ai:saveModels', async (_e, list: { models: any[]; activeId: string }) => {
+  ipcMain.handle('ai:saveModels', async (_e, list: { models: any[]; activeId: string; groups?: any[] }) => {
     try {
       const models = Array.isArray(list?.models) ? list.models : []
       const activeId = models.some((m) => m.id === list?.activeId)
         ? list.activeId
         : models[0]?.id || ''
+      const groups = Array.isArray(list?.groups)
+        ? list.groups.filter((g: any) => g && typeof g.id === 'string' && typeof g.name === 'string')
+        : []
       // 等待落盘完成后再返回，避免渲染层紧接着读盘读到旧数据
-      await saveAiConfig({ models, activeId })
+      await saveAiConfig({ models, activeId, groups })
       return ok(true)
     } catch (e: any) {
       return fail(e?.message ?? String(e))
@@ -1227,7 +1231,7 @@ export function registerIpc() {
       channelKey,
       activeModelId: cfg.activeId
     })
-    saveAiConfig({ models: r.models, activeId: r.activeId })
+    saveAiConfig({ models: r.models, activeId: r.activeId, groups: cfg.groups })
     return r.added
   }
 

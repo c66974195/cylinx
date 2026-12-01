@@ -417,7 +417,16 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
   const credits = useStore((s) => s.credits)
   const loadCredits = useStore((s) => s.loadCredits)
   const knownGroups = useStore((s) => s.knownGroups)
+  const customGroups = useStore((s) => s.modelGroups)
+  const addModelGroup = useStore((s) => s.addModelGroup)
+  const renameModelGroup = useStore((s) => s.renameModelGroup)
+  const deleteModelGroup = useStore((s) => s.deleteModelGroup)
+  const setModelGroupColor = useStore((s) => s.setModelGroupColor)
+  const moveModelGroup = useStore((s) => s.moveModelGroup)
+  const moveModelToGroup = useStore((s) => s.moveModelToGroup)
+  const reorderModelsInGroup = useStore((s) => s.reorderModelsInGroup)
   const openModelModalForEdit = useStore((s) => s.openModelModalForEdit)
+  const openModelModalForGroup = useStore((s) => s.openModelModalForGroup)
   const activeModel = models.find((m) => m.id === activeModelId)
 
   // 目录刷新状态：按「渠道:账号」记录正在刷新的目录，避免重复点击
@@ -436,9 +445,37 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
     setGenSqlErr('')
   }, [pending?.toolCallId])
   const [refreshErr, setRefreshErr] = useState('')
+  // 模型拖放：dragging 的模型 id + 当前拖拽悬停的组（null=未分组）+ 组内插入位置（目标模型 id / 末尾哨兵 __end__）
+  const [dragModelId, setDragModelId] = useState<string | null>(null)
+  const [dragOverGroup, setDragOverGroup] = useState<string | null>(null)
+  const [dropTarget, setDropTarget] = useState<{ groupId: string | null; modelId: string | null } | null>(null)
+  // 组内联重命名：正在编辑的组 id
+  const [renameGroupId, setRenameGroupId] = useState<string | null>(null)
+  const [renameGroupValue, setRenameGroupValue] = useState('')
+  // 新建组输入框
+  const [newGroupOpen, setNewGroupOpen] = useState(false)
+  const [newGroupName, setNewGroupName] = useState('')
+  const [delGroupId, setDelGroupId] = useState<string | null>(null)
+  const [colorGroupId, setColorGroupId] = useState<string | null>(null)
+  const GROUP_COLORS = ['#3b82f6', '#22c1a5', '#f59e0b', '#a855f7', '#ec4899', '#ef4444']
 
-  // —— 模型下拉分组：group 优先，旧配置按 baseURL 推断；展开状态持久化，默认只展开第一个目录 ——
+  // —— 模型下拉分组：自定义组（groupId）优先，内置渠道组只读；展开状态持久化 ——
   const GROUPS_KEY = 'cylinx:model-groups-expanded'
+  const groupIdOf = (m: any): string | null => {
+    if (m.groupId) return m.groupId
+    // 兼容旧 group 字符串（自定义组首屏未迁移时）
+    if (m.group && m.group !== FREE_MODEL_GROUP && !m.group.startsWith(WORKBUDDY_GROUP)) {
+      const g = customGroups.find((x) => x.name === m.group)
+      return g ? g.id : null
+    }
+    return null
+  }
+  const sourceGroupOf = (id: string): string | null => {
+    const m = models.find((x) => x.id === id)
+    return m ? groupIdOf(m) : null
+  }
+  const isBuiltinModel = (m: any) =>
+    !!(m.channelKey && (m.channelKey === 'free' || m.channelKey.startsWith('wb:')))
   const groupNameOf = (m: any) =>
     m.group ||
     (m.baseURL === FREE_MODEL_BASE_URL
@@ -450,21 +487,35 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
     const groups: Array<{ name: string; items: any[]; refresh?: 'free' | 'workbuddy'; accountId?: string }> = []
     const custom: any[] = []
     for (const m of models) {
-      const name = groupNameOf(m)
-      if (!name) { custom.push(m); continue }
-      let bucket = groups.find((x) => x.name === name)
-      if (!bucket) {
-        bucket = {
-          name,
-          items: [],
-          refresh: name === FREE_MODEL_GROUP ? 'free' : /^WorkBuddy/.test(name) ? 'workbuddy' : undefined
+      if (isBuiltinModel(m)) {
+        const name = m.group || groupNameOf(m)
+        let bucket = groups.find((x) => x.name === name)
+        if (!bucket) {
+          bucket = {
+            name,
+            items: [],
+            refresh: name === FREE_MODEL_GROUP ? 'free' : /^WorkBuddy/.test(name) ? 'workbuddy' : undefined
+          }
+          groups.push(bucket)
         }
-        groups.push(bucket)
+        bucket.items.push(m)
+        continue
       }
-      bucket.items.push(m)
+      const gid = groupIdOf(m)
+      if (gid) {
+        const g = customGroups.find((x) => x.id === gid)
+        if (g) {
+          let bucket = groups.find((x) => x.name === g.name)
+          if (!bucket) { bucket = { name: g.name, items: [] }; groups.push(bucket) }
+          bucket.items.push(m)
+          continue
+        }
+      }
+      // 自定义模型但不在任何组 → 未分组
+      custom.push(m)
     }
     return { groups, custom }
-  }, [models])
+  }, [models, customGroups])
 
   // 目录 = 有模型的分组 ∪ 已知渠道目录（保证空目录也显示，且可单独刷新）
   const visibleGroups = useMemo(() => {
@@ -497,7 +548,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
   useEffect(() => {
     if (!firstGroupName) return
     setExpandedGroups((prev) => {
-      const known = prev.filter((n) => n === '自定义模型' || visibleGroups.some((g) => g.name === n))
+      const known = prev.filter((n) => n === '自定义模型' || customGroups.some((g) => g.id === n) || visibleGroups.some((g) => g.name === n))
       if (!known.includes(firstGroupName)) known.unshift(firstGroupName)
       return known
     })
@@ -527,10 +578,45 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
     }
   }
 
-  const renderModelItem = (m: any, opts: { edit?: boolean } = {}) => (
+  const renderModelItem = (m: any, opts: { edit?: boolean; draggable?: boolean; groupId?: string | null; reorderable?: boolean } = {}) => (
     <div
       key={m.id}
-      className={'dd-item' + (m.id === activeModelId ? ' active' : '')}
+      className={
+        'dd-item' +
+        (m.id === activeModelId ? ' active' : '') +
+        (dragModelId === m.id ? ' dragging' : '') +
+        (dropTarget?.groupId === (opts.groupId ?? null) && dropTarget?.modelId === m.id ? ' drop-before' : '')
+      }
+      draggable={!!opts.draggable}
+      onDragStart={(e) => {
+        if (!opts.draggable) return
+        setDragModelId(m.id)
+        e.dataTransfer.setData('text/plain', m.id)
+        e.dataTransfer.effectAllowed = 'move'
+      }}
+      onDragOver={(e) => {
+        if (!dragModelId || !opts.reorderable || dragModelId === m.id) return
+        e.preventDefault()
+        e.stopPropagation()
+        e.dataTransfer.dropEffect = 'move'
+        setDragOverGroup(opts.groupId ?? null)
+        setDropTarget({ groupId: opts.groupId ?? null, modelId: m.id })
+      }}
+      onDrop={(e) => {
+        if (!opts.reorderable) return
+        e.preventDefault()
+        e.stopPropagation()
+        const id = e.dataTransfer.getData('text/plain') || dragModelId
+        const groupId = opts.groupId ?? null
+        setDragOverGroup(null)
+        setDropTarget(null)
+        setDragModelId(null)
+        if (!id || id === m.id) return
+        // 同组内调整顺序；跨组则走移入组的逻辑
+        if (sourceGroupOf(id) === groupId) reorderModelsInGroup(id, m.id, groupId)
+        else moveModelToGroup(id, groupId)
+      }}
+      onDragEnd={() => { setDragModelId(null); setDropTarget(null) }}
       onClick={() => {
         setActiveModel(m.id)
         setModelOpen(false)
@@ -1011,103 +1097,283 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                   {models.length === 0 && <div className="muted small dd-empty">未配置模型</div>}
                   {refreshErr && <div className="dd-refresh-err">{refreshErr}</div>}
 
-                  <div className="dd-separator" />
+                  {/* 未分组的自定义模型（可接收拖入） */}
                   <div
-                    className={'dd-group-title' + (expandedGroups.includes('自定义模型') ? '' : ' collapsed')}
-                    role="button"
-                    tabIndex={0}
-                    title="展开 / 收起"
-                    onClick={() => toggleGroup('自定义模型')}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup('自定义模型') } }}
+                    className={'group-dropzone' + (dragOverGroup === '__ungrouped__' ? ' drag-over' : '')}
+                    onDragOver={(e) => {
+                      if (!dragModelId) return
+                      e.preventDefault()
+                      e.dataTransfer.dropEffect = 'move'
+                      setDragOverGroup('__ungrouped__')
+                    }}
+                    onDragLeave={() => setDragOverGroup((v) => (v === '__ungrouped__' ? null : v))}
+                    onDrop={(e) => {
+                      e.preventDefault()
+                      setDragOverGroup(null)
+                      setDropTarget(null)
+                      const id = e.dataTransfer.getData('text/plain') || dragModelId
+                      if (id) moveModelToGroup(id, null)
+                      setDragModelId(null)
+                    }}
                   >
-                    <span className="dd-caret">{expandedGroups.includes('自定义模型') ? '▾' : '▸'}</span>
-                    <span>自定义模型</span>
+                    <div
+                      className={'dd-group-title' + (expandedGroups.includes('自定义模型') ? '' : ' collapsed')}
+                      role="button" tabIndex={0} title="展开 / 收起"
+                      onClick={() => toggleGroup('自定义模型')}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup('自定义模型') } }}
+                    >
+                      <span className="dd-caret">{expandedGroups.includes('自定义模型') ? '▾' : '▸'}</span>
+                      <span>自定义模型（未分组）</span>
+                    </div>
+                    {expandedGroups.includes('自定义模型') && (
+                      <>
+                        {modelGroups.custom.length === 0 && (
+                          <div className="dd-empty-group">暂无模型</div>
+                        )}
+                        {modelGroups.custom.map((m) => renderModelItem(m, { edit: true, draggable: true, groupId: null, reorderable: true }))}
+                        <div
+                          className={'dd-drop-end' + (dropTarget?.groupId === null && dropTarget?.modelId === '__end__' ? ' drop-before' : '')}
+                          onDragOver={(e) => {
+                            if (!dragModelId) return
+                            e.preventDefault()
+                            e.stopPropagation()
+                            e.dataTransfer.dropEffect = 'move'
+                            setDragOverGroup('__ungrouped__')
+                            setDropTarget({ groupId: null, modelId: '__end__' })
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            const id = e.dataTransfer.getData('text/plain') || dragModelId
+                            setDragOverGroup(null)
+                            setDropTarget(null)
+                            setDragModelId(null)
+                            if (!id) return
+                            if (sourceGroupOf(id) === null) reorderModelsInGroup(id, null, null)
+                            else moveModelToGroup(id, null)
+                          }}
+                          title="拖到此处排到末尾"
+                        />
+                        <div className="dd-foot-actions">
+                          <div
+                            className="dd-item dd-config"
+                            onClick={() => {
+                              setShowModelModal(true)
+                              setModelOpen(false)
+                            }}
+                          >
+                            配置模型
+                          </div>
+                          {newGroupOpen ? (
+                            <div className="dd-item dd-config dd-newgroup-btn dd-newgrp-form">
+                              <input
+                                autoFocus
+                                placeholder="输入组名，回车确定"
+                                value={newGroupName}
+                                onChange={(e) => setNewGroupName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  e.stopPropagation()
+                                  if (e.key === 'Enter') {
+                                    addModelGroup(newGroupName)
+                                    setNewGroupName('')
+                                    setNewGroupOpen(false)
+                                  } else if (e.key === 'Escape') {
+                                    setNewGroupOpen(false)
+                                    setNewGroupName('')
+                                  }
+                                }}
+                                onBlur={() => { setNewGroupOpen(false); setNewGroupName('') }}
+                              />
+                            </div>
+                          ) : (
+                            <div className="dd-item dd-config dd-newgroup-btn" onClick={() => setNewGroupOpen(true)}>
+                              新建组
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </div>
-                  {expandedGroups.includes('自定义模型') && (
-                    <>
-                      {modelGroups.custom.length === 0 && (
-                        <div className="dd-empty-group">暂无模型</div>
-                      )}
-                      {modelGroups.custom.map((m) => renderModelItem(m, { edit: true }))}
-                      <div
-                        className="dd-item dd-config"
-                        onClick={() => {
-                          setShowModelModal(true)
-                          setModelOpen(false)
-                        }}
-                      >
-                        配置模型
-                      </div>
-                    </>
-                  )}
-                  {visibleGroups.map((bucket) => {
-                    const open = expandedGroups.includes(bucket.name)
+
+                  {/* 自定义组：增删改名、排序、改色、拖入模型 */}
+                  {[...customGroups].sort((a, b) => a.order - b.order).map((g) => {
+                    const bucket = modelGroups.groups.find((x) => x.name === g.name)
+                    const items = bucket?.items || []
+                    const open = expandedGroups.includes(g.id)
                     return (
-                      <div key={bucket.name}>
+                      <div key={g.id} className={'group-dropzone' + (dragOverGroup === g.id ? ' drag-over' : '')}>
                         <div className="dd-separator" />
                         <div
                           className={'dd-group-title' + (open ? '' : ' collapsed')}
-                          role="button"
-                          tabIndex={0}
-                          title="展开 / 收起"
-                          onClick={() => toggleGroup(bucket.name)}
-                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup(bucket.name) } }}
+                          role="button" tabIndex={0} title="展开 / 收起"
+                          onClick={() => toggleGroup(g.id)}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup(g.id) } }}
                         >
                           <span className="dd-caret">{open ? '▾' : '▸'}</span>
-                          <span>{bucket.name}</span>
-                          {bucket.refresh === 'workbuddy' && bucket.accountId && (() => {
-                            const accountId = bucket.accountId!
-                            const c = credits[accountId]
-                            const loading = !c || c.loading
-                            return (
-                              <span
-                                className="dd-credits-trigger"
-                                title={
-                                  c && !c.error && !loading
-                                    ? `账号积分余量：${formatNumber(c.total)}${c.expiringSoon > 0 ? `（含 ${formatNumber(c.expiringSoon)} 即将到期）` : ''}；点击重新拉取`
-                                    : '账号积分余量：点击重新拉取'
-                                }
-                                onMouseEnter={() => { void loadCredits(accountId) }}
-                                onMouseMove={() => { void loadCredits(accountId) }}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  void loadCredits(accountId)
-                                }}
-                              >
-                                <span className={'dd-credits' + (c?.error ? ' dd-credits-err' : '')}>
-                                  {loading
-                                    ? '余量 …'
-                                    : c?.error
-                                      ? '余量 ?'
-                                      : `余量 ${formatNumber(c.total)}`}
-                                  {c && !c.error && !loading && c.expiringSoon > 0
-                                    ? ` · ${formatNumber(c.expiringSoon)} 即将到期`
-                                    : ''}
-                                </span>
-                              </span>
-                            )
-                          })()}
-                          {bucket.refresh && refreshing !== bucket.refresh + ':' + (bucket.accountId || '-') && (
-                            <button
-                              className="dd-refresh"
-                              title={bucket.refresh === 'free' ? '刷新免费模型' : '刷新 WorkBuddy 模型'}
-                              aria-label={bucket.refresh === 'free' ? '刷新免费模型' : '刷新 WorkBuddy 模型'}
-                              onClick={(e) => {
+                          {g.color ? <span className="grp-color-dot" style={{ background: g.color }} /> : null}
+                          {renameGroupId === g.id ? (
+                            <input
+                              className="dd-group-rename"
+                              autoFocus
+                              value={renameGroupValue}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => setRenameGroupValue(e.target.value)}
+                              onKeyDown={(e) => {
                                 e.stopPropagation()
-                                void refreshChannel(bucket.refresh!, bucket.accountId)
+                                if (e.key === 'Enter') { renameModelGroup(g.id, renameGroupValue); setRenameGroupId(null) }
+                                else if (e.key === 'Escape') setRenameGroupId(null)
                               }}
-                            >
-                              ⟳
-                            </button>
+                              onBlur={() => setRenameGroupId(null)}
+                            />
+                          ) : (
+                            <span className="grp-name">{g.name}</span>
+                          )}
+                          {delGroupId === g.id ? (
+                            <span className="grp-confirm" onClick={(e) => e.stopPropagation()}>
+                              删除？
+                              <button className="yes" onClick={(e) => { e.stopPropagation(); deleteModelGroup(g.id); setDelGroupId(null) }}>删除</button>
+                              <button onClick={(e) => { e.stopPropagation(); setDelGroupId(null) }}>取消</button>
+                            </span>
+                          ) : (
+                            <span className="grp-ops" onClick={(e) => e.stopPropagation()}>
+                              <button title="在此组添加模型" onClick={(e) => { e.stopPropagation(); openModelModalForGroup(g.id); setModelOpen(false) }}>＋</button>
+                              <button title="重命名" onClick={(e) => { e.stopPropagation(); setRenameGroupId(g.id); setRenameGroupValue(g.name) }}>✎</button>
+                              <button title="标识色" onClick={(e) => { e.stopPropagation(); setColorGroupId(colorGroupId === g.id ? null : g.id) }}>●</button>
+                              <button title="上移" onClick={(e) => { e.stopPropagation(); moveModelGroup(g.id, -1) }}>↑</button>
+                              <button title="下移" onClick={(e) => { e.stopPropagation(); moveModelGroup(g.id, 1) }}>↓</button>
+                              <button className="danger" title="删除组" onClick={(e) => { e.stopPropagation(); setDelGroupId(g.id) }}>🗑</button>
+                            </span>
+                          )}
+                          {colorGroupId === g.id && (
+                            <span className="grp-color-pop" onClick={(e) => e.stopPropagation()}>
+                              {GROUP_COLORS.map((c) => (
+                                <button key={c} style={{ background: c }} title={c} onClick={() => { setModelGroupColor(g.id, c); setColorGroupId(null) }} />
+                              ))}
+                              <button className="none" title="无色" onClick={() => { setModelGroupColor(g.id, undefined); setColorGroupId(null) }}>×</button>
+                            </span>
                           )}
                         </div>
-                        {open && bucket.items.length === 0 && (
-                          <div className="dd-empty-group">暂无模型</div>
-                        )}
-                        {open && bucket.items.map((m) => renderModelItem(m))}
+                        <div
+                          onDragOver={(e) => {
+                            if (!dragModelId) return
+                            e.preventDefault()
+                            e.dataTransfer.dropEffect = 'move'
+                            setDragOverGroup(g.id)
+                          }}
+                          onDragLeave={() => setDragOverGroup((v) => (v === g.id ? null : v))}
+                          onDrop={(e) => {
+                            e.preventDefault()
+                            setDragOverGroup(null)
+                            setDropTarget(null)
+                            const id = e.dataTransfer.getData('text/plain') || dragModelId
+                            if (id) moveModelToGroup(id, g.id)
+                            setDragModelId(null)
+                          }}
+                        >
+                          {open && items.length === 0 && (
+                            <div className="dd-empty-group">暂无模型（可拖入）</div>
+                          )}
+                          {open && items.map((m) => renderModelItem(m, { edit: true, draggable: true, groupId: g.id, reorderable: true }))}
+                          {open && (
+                            <div
+                              className={'dd-drop-end' + (dropTarget?.groupId === g.id && dropTarget?.modelId === '__end__' ? ' drop-before' : '')}
+                              onDragOver={(e) => {
+                                if (!dragModelId) return
+                                e.preventDefault()
+                                e.stopPropagation()
+                                e.dataTransfer.dropEffect = 'move'
+                                setDragOverGroup(g.id)
+                                setDropTarget({ groupId: g.id, modelId: '__end__' })
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault()
+                                e.stopPropagation()
+                                const id = e.dataTransfer.getData('text/plain') || dragModelId
+                                setDragOverGroup(null)
+                                setDropTarget(null)
+                                setDragModelId(null)
+                                if (!id) return
+                                if (sourceGroupOf(id) === g.id) reorderModelsInGroup(id, null, g.id)
+                                else moveModelToGroup(id, g.id)
+                              }}
+                              title="拖到此处排到末尾"
+                            />
+                          )}
+                        </div>
                       </div>
                     )
                   })}
+
+                  {/* 内置渠道组：只读，不可拖入 */}
+                  {visibleGroups
+                    .filter((b) => b.refresh || b.name === FREE_MODEL_GROUP || b.name.startsWith(WORKBUDDY_GROUP))
+                    .map((bucket) => {
+                      const open = expandedGroups.includes(bucket.name)
+                      return (
+                        <div key={bucket.name}>
+                          <div className="dd-separator" />
+                          <div
+                            className={'dd-group-title' + (open ? '' : ' collapsed')}
+                            role="button" tabIndex={0} title="展开 / 收起"
+                            onClick={() => toggleGroup(bucket.name)}
+                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup(bucket.name) } }}
+                          >
+                            <span className="dd-caret">{open ? '▾' : '▸'}</span>
+                            <span>{bucket.name}</span>
+                            <span className="grp-builtin-tag">只读</span>
+                            {bucket.refresh === 'workbuddy' && bucket.accountId && (() => {
+                              const accountId = bucket.accountId!
+                              const c = credits[accountId]
+                              const loading = !c || c.loading
+                              return (
+                                <span
+                                  className="dd-credits-trigger"
+                                  title={
+                                    c && !c.error && !loading
+                                      ? `账号积分余量：${formatNumber(c.total)}${c.expiringSoon > 0 ? `（含 ${formatNumber(c.expiringSoon)} 即将到期）` : ''}；点击重新拉取`
+                                      : '账号积分余量：点击重新拉取'
+                                  }
+                                  onMouseEnter={() => { void loadCredits(accountId) }}
+                                  onMouseMove={() => { void loadCredits(accountId) }}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    void loadCredits(accountId)
+                                  }}
+                                >
+                                  <span className={'dd-credits' + (c?.error ? ' dd-credits-err' : '')}>
+                                    {loading
+                                      ? '余量 …'
+                                      : c?.error
+                                        ? '余量 ?'
+                                        : `余量 ${formatNumber(c.total)}`}
+                                    {c && !c.error && !loading && c.expiringSoon > 0
+                                      ? ` · ${formatNumber(c.expiringSoon)} 即将到期`
+                                      : ''}
+                                  </span>
+                                </span>
+                              )
+                            })()}
+                            {bucket.refresh && refreshing !== bucket.refresh + ':' + (bucket.accountId || '-') && (
+                              <button
+                                className="dd-refresh"
+                                title={bucket.refresh === 'free' ? '刷新免费模型' : '刷新 WorkBuddy 模型'}
+                                aria-label={bucket.refresh === 'free' ? '刷新免费模型' : '刷新 WorkBuddy 模型'}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  void refreshChannel(bucket.refresh!, bucket.accountId)
+                                }}
+                              >
+                                ⟳
+                              </button>
+                            )}
+                          </div>
+                          {open && bucket.items.length === 0 && (
+                            <div className="dd-empty-group">暂无模型</div>
+                          )}
+                          {open && bucket.items.map((m) => renderModelItem(m))}
+                        </div>
+                      )
+                    })}
 
                 </div>
               )}
