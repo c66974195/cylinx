@@ -1,0 +1,26 @@
+name: Mirror to Gitee
+
+on:
+  push:
+    branches: ['**']
+  create:
+  delete:
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取完整历史（含所有分支和 tag）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 推送到 Gitee
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          git remote add gitee "https://c66974195:${GITEE_TOKEN}@gitee.com/c66974195/cylinx.git"
+          git push --mirror gitee
