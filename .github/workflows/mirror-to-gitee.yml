@@ -24,4 +24,4 @@ jobs:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: |
           git remote add gitee "https://c66974195:${GITEE_TOKEN}@gitee.com/c66974195/cylinx.git"
-          git push --mirror gitee
+          git push --force gitee "refs/remotes/origin/*:refs/heads/*" --tags
