@@ -105,7 +105,7 @@ const api = {
       ipcRenderer.invoke('app:exportExcel', columns, rows, defaultFilename),
     platform: process.platform
   },
-  // Windows 无边框窗口控制（WinApp 专有）
+  // Windows 无边框窗口控制（仅 Windows 生效）
   win: {
     minimize: () => ipcRenderer.invoke('win:minimize'),
     toggleMaximize: () => ipcRenderer.invoke('win:toggleMaximize'),

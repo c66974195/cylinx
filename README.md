@@ -24,26 +24,17 @@
 
 | AI 对话与写操作二次确认 | SQL 报错自愈（智能纠错） |
 | :---: | :---: |
-| ![AI 对话与写操作二次确认](CylinxApp/docs/images/write.png) | ![SQL 报错自愈](CylinxApp/docs/images/error.png) |
+| ![AI 对话与写操作二次确认](docs/images/write.png) | ![SQL 报错自愈](docs/images/error.png) |
 
 | 附件多模态对话 | AI 任务完成结论 |
 | :---: | :---: |
-| ![附件多模态对话](CylinxApp/docs/images/attachments.png) | ![AI 任务完成结论](CylinxApp/docs/images/complete.png) |
+| ![附件多模态对话](docs/images/attachments.png) | ![AI 任务完成结论](docs/images/complete.png) |
 
-> 更多截图（主界面总览、表结构编辑、结果转存 SQL、亮色主题等）见 `CylinxApp/docs/images/`。
+> 更多截图（主界面总览、表结构编辑、结果转存 SQL、亮色主题等）见 `docs/images/`。
 
 ## 项目结构
 
-**单一工程 `CylinxApp/`**，通过平台条件分支同时支持 macOS 与 Windows：
-
-| 目录 | 说明 |
-| --- | --- |
-| `CylinxApp/` | **唯一源码工程**，一次修改、双端共用 |
-| `.workbuddy/` | 项目长期约定与开发日志 |
-
-> 旧的 `MacApp/`、`WinApp/` 工程已在验收通过后清理；合并前的完整代码仍可通过 git tag `pre-merge-backup`（commit `4a2ddf9`）随时回滚。
-
-工程内部：
+**唯一工程即仓库根目录 `Cylinx/`**，源码直接位于根目录下，通过平台条件分支同时支持 macOS 与 Windows：
 
 | 路径 | 说明 |
 | --- | --- |
@@ -53,19 +44,20 @@
 | `docs/` | 两版使用说明（Markdown + docx） |
 | `release/` | 最终安装包与用户文档（两端产物统一输出） |
 
+> 旧的 `MacApp/`、`WinApp/` 工程已在验收通过后清理；合并前的完整代码仍可通过 git tag `pre-merge-backup`（commit `4a2ddf9`）随时回滚。目录迁移前的代码可通过 git tag `pre-relocation-backup` 回滚。
+
 > 平台差异已收敛为运行期条件分支：`main.ts` 用 `process.platform` 控制 GPU 开关与窗口，`preload.ts` 无条件暴露 `platform` / `win.*`，`ipc.ts` 无条件注册窗口控制 handler，`src/App.tsx` 用 `window.api.app.platform` 决定是否渲染窗口按钮。`crashHandler.ts` 全平台启用。
 
 ## 快速开始
 
 ```bash
-cd CylinxApp
 npm install
 npm run dev      # 启动开发模式
 npm test         # agent + 逻辑测试（597/0）
 npx tsc --noEmit # 类型检查
 ```
 
-生产构建与打包（均在 `CylinxApp/` 下执行，产物统一在 `CylinxApp/release/`）：
+生产构建与打包（均在仓库根目录执行，产物统一在 `release/`）：
 
 ```bash
 # macOS：双架构 dmg（arm64 / x64），脚本末尾自动启动冒烟
@@ -85,7 +77,7 @@ npm run distribute:win
 
 ## 文档
 
-两版使用说明均保存在 `CylinxApp/docs/`：
+两版使用说明均保存在 `docs/`：
 
 - macOS：`使用说明-Mac版.md`（安装包内附 `使用说明-Mac版.docx`）
 - Windows：`使用说明-Win版.md`（安装包内附 `使用说明-Win版.docx`）

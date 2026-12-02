@@ -19,18 +19,18 @@
 
 ## 开发约定
 
-本项目是**单一 Electron 工程 `CylinxApp/`**，通过平台条件分支同时支持 macOS 与 Windows（2026-12-02 合并完成）。
+本项目是**仓库根目录下的单一 Electron 工程**，源码直接放在 `Cylinx/` 根目录，通过平台条件分支同时支持 macOS 与 Windows（2026-12-02 合并完成，同日目录迁移到根目录）。
 
 - **一次修改双端共用**：无需在 Mac/Win 两端分别落地同一改动。
 - **平台差异用运行时分支处理**：`main.ts` 用 `process.platform`，`preload.ts` 无条件暴露 `platform` / `win.*`，`ipc.ts` 无条件注册窗口 control handler，`src/App.tsx` 用 `window.api.app.platform` 决定是否渲染窗口按钮。
-- **测试命令**：
+- **测试命令**（在仓库根目录执行）：
   ```bash
-  cd CylinxApp && npm test && npx tsc --noEmit
+  npm test && npx tsc --noEmit
   ```
-- **打包**：改动完成后请打包验证（产物统一在 `CylinxApp/release/`）。
+- **打包**：改动完成后请打包验证（产物统一在 `release/`）。
   ```bash
-  cd CylinxApp && npm run distribute:mac
-  cd CylinxApp && npm run distribute:win
+  npm run distribute:mac
+  npm run distribute:win
   ```
 - UI 文案使用中文；改动尽量最小化，不要动无关文件。
 
