@@ -70,6 +70,10 @@ output/
 .env.*
 !/.env.example
 
+# ---------- 开发过程 / AI 执行产生的非代码文件（不入库） ----------
+/MERGE_PLAN.md
+/RELEASE_NOTES_TEMPLATE.md
+
 # ---------- 本地一次性效果图 / 草稿（非代码，不入库） ----------
 /*-preview.html
 /*-preview.png
