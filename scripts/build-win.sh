@@ -41,8 +41,9 @@ echo "==> [3/4] electron-builder 打 NSIS 安装包（win32-x64）"
 env -u NODE_OPTIONS -u ELECTRON_RUN_AS_NODE \
   node --max-old-space-size=12288 ./node_modules/electron-builder/out/cli/cli.js --win --x64 -c.directories.output=release
 
-echo "==> 附带用户说明到 release/（Windows 版）"
+echo "==> 附带用户说明到 release/（Windows 版，中英双语）"
 cp docs/使用说明-Win版.docx release/使用说明-Win版.docx
+cp docs/User-Guide-Win.en.docx release/User-Guide-Win.en.docx
 
 echo "==> [4/4] 产物校验"
 if [ "${CYLINX_NO_VERIFY:-0}" = "1" ]; then

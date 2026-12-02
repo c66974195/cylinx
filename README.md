@@ -1,95 +1,99 @@
+> English | [中文](README.zh-CN.md)
+
 # Cylinx
 
-一个 AI 数据库可视化管理工具：把 **多数据库管理** 与 **AI Agent 自动完成数据任务** 放在同一个界面里。用自然语言描述需求，Cylinx 会自动探查表结构、生成并执行 SQL；写操作必须经过界面确认，避免误操作。
+An AI-powered database visualization tool: **multi-database management** and **AI Agent–driven data tasks** in one interface. Describe what you need in natural language; Cylinx automatically inspects the schema, generates and executes SQL, and writes require an in-app confirmation before they ever touch your data.
 
-## 核心特性
+## Key Features
 
-- **多数据库支持**：MySQL / PostgreSQL / SQL Server / Oracle / Redis / MongoDB。
-- **统一输入框**：输入 SQL 直接执行（过程与结果不过大模型）；输入自然语言交给 AI Agent 处理。带附件时走多模态理解。
-- **AI Agent（function calling）**：自动 `list_tables` / `describe_table` / `sample_rows` 探查结构，再生成只读查询或写操作方案；只读任务自动执行，写操作先提交方案、界面二次确认后才执行。
-- **多表批量操作**：涉及多个表的清空 / 删除 / DROP 时，列出表名清单供勾选，按方言确定性生成「每条一行」的 SQL，再次确认后一次全部执行。
-- **SQL 报错自愈**：确定性静态诊断（关键字 / 表名 / 字段名核对）+ 模型二次复核，避免反复返工；手写 SQL 报错时给出修正建议与「立即执行」。
-- **结果与编辑**：自绘结果表格（NULL 高亮、行号、列宽、表头排序、数据库层分页、Excel 导出）；单表查询结果支持行内新增 / 修改 / 删除。
-- **表结构管理**：浏览表 / 字段 / 索引 / 外键，编辑表并实时预览将要执行的 SQL，支持转存 SQL（仅结构或含数据）。
-- **多大模型管理**：可配置多个 OpenAI 兼容模型，按任务切换；支持上下文使用环、缓存命中率、token 用量展示。
-- **WorkBuddy 自动同步**：自动发现本机已登录的 WorkBuddy 账号并同步其可用模型，按账号分组展示；目录悬停即可查看该账号的实时积分与即将到期积分，模型列表支持按目录单独刷新。
-- **免费模型集合**：内置「Our Free Model」渠道，自动拉取社区免费模型（Kilo 网关，免账号免 Key），开箱即用；空目录也会保留，可随时点刷新按钮拉取最新清单。
-- **模型调用缓存**：相同输入复用响应（工具仍实时执行），减少调用次数；清空对话时同步清掉该连接的缓存。
-- **会话持久化**：AI 对话、查询结果快照、工作区标签按连接持久化，重连后恢复；多个标签各自独立。
-- **安全与体验**：连接密码 AES-256-GCM 加密保存（非明文）；暗 / 亮主题、可拖拽面板布局、提示词历史（↑↓）与 SQL 自动补全。
+- **Multi-database support**: MySQL / PostgreSQL / SQL Server / Oracle / Redis / MongoDB.
+- **Unified input box**: type SQL to execute it directly (queries and results never pass through the LLM); type natural language to hand the task to the AI Agent. Attachments are handled with multimodal understanding.
+- **AI Agent (function calling)**: automatically calls `list_tables` / `describe_table` / `sample_rows` to inspect the schema, then produces a read-only query or a write plan. Read-only tasks run automatically; write operations are submitted as a plan and executed only after a second confirmation in the UI.
+- **Batch operations across tables**: when clearing / deleting / dropping multiple tables, Cylinx lists the table names for you to check, deterministically generates one SQL statement per line in the correct dialect, and executes them all at once after you confirm.
+- **Self-healing SQL errors**: deterministic static checks (keyword / table name / column name verification) plus a second model review to avoid repeated retries; for hand-written SQL errors, Cylinx suggests a fix with an "Execute now" action.
+- **Results and editing**: custom-drawn result grid (NULL highlighting, row numbers, column resizing, header sorting, database-side pagination, Excel export); single-table query results support inline insert / edit / delete.
+- **Schema management**: browse tables / columns / indexes / foreign keys, edit tables with a live preview of the SQL to be executed, and dump SQL (schema only or with data).
+- **Multiple models**: configure multiple OpenAI-compatible models and switch by task; context usage ring, cache hit rate, and token usage are displayed.
+- **WorkBuddy auto-sync**: automatically discovers WorkBuddy accounts signed in on this machine and syncs their available models, grouped by account; hover a group to see that account's live credits and expiring credits, and refresh each group's model list independently.
+- **Free model collection**: built-in "Our Free Model" channel that automatically fetches community free models (Kilo gateway, no account or API key needed), ready out of the box; empty groups are kept so you can refresh the latest list at any time.
+- **Model call cache**: identical inputs reuse cached responses (tools still run live), reducing call count; clearing a chat also clears that connection's cache.
+- **Session persistence**: AI conversations, query result snapshots, and workspace tabs are persisted per connection and restored after reconnecting; each tab is independent.
+- **Security and UX**: connection passwords are stored with AES-256-GCM encryption (never plain text); dark / light themes, draggable panel layout, prompt history (↑↓), and SQL autocomplete.
 
-## 界面预览
+## UI Preview
 
-> 与传统数据库客户端不同，Cylinx 的核心是**内置 AI Agent**：用自然语言描述需求，自动探查结构、生成并执行 SQL、给出结论，写操作必须界面确认。以下截图集中展示这一差异化能力。
+> Unlike traditional database clients, Cylinx is built around an **embedded AI Agent**: describe a need in natural language, and it inspects the schema, generates and executes SQL, and reports the result; write operations always require UI confirmation. These screenshots highlight that differentiator.
 
-| AI 对话与写操作二次确认 | SQL 报错自愈（智能纠错） |
+| AI chat and write confirmation | Self-healing SQL errors |
 | :---: | :---: |
-| ![AI 对话与写操作二次确认](docs/images/write.png) | ![SQL 报错自愈](docs/images/error.png) |
+| ![AI chat and write confirmation](docs/images/write.png) | ![Self-healing SQL errors](docs/images/error.png) |
 
-| 附件多模态对话 | AI 任务完成结论 |
+| Multimodal chat with attachments | AI task conclusion |
 | :---: | :---: |
-| ![附件多模态对话](docs/images/attachments.png) | ![AI 任务完成结论](docs/images/complete.png) |
+| ![Multimodal chat with attachments](docs/images/attachments.png) | ![AI task conclusion](docs/images/complete.png) |
 
-> 更多截图（主界面总览、表结构编辑、结果转存 SQL、亮色主题等）见 `docs/images/`。
+> More screenshots (main UI overview, schema editing, result-to-SQL dump, light theme, etc.) are in `docs/images/`.
 
-## 项目结构
+## Project Structure
 
-**唯一工程即仓库根目录 `Cylinx/`**，源码直接位于根目录下，通过平台条件分支同时支持 macOS 与 Windows：
+**The only project is the repository root `Cylinx/`**, with source code directly under the root directory; platform-specific behavior is handled through runtime branches to support both macOS and Windows:
 
-| 路径 | 说明 |
+| Path | Description |
 | --- | --- |
-| `src/` | React 渲染层（App / 组件 / Zustand store） |
-| `electron/` | 主进程、IPC、数据库驱动、AI Agent、SQL 诊断、配置与缓存 |
-| `scripts/` | Mac / Win 打包分发脚本、Windows 图标与渲染校验脚本 |
-| `docs/` | 两版使用说明（Markdown + docx） |
-| `release/` | 最终安装包与用户文档（两端产物统一输出） |
+| `src/` | React renderer (App / components / Zustand store) |
+| `electron/` | Main process, IPC, database drivers, AI Agent, SQL diagnostics, config and cache |
+| `scripts/` | Mac / Win packaging and distribution scripts, Windows icon and render verification scripts |
+| `docs/` | Two versions of the user guide (Markdown + docx), in Chinese and English |
+| `release/` | Final installers and user docs (output for both platforms) |
 
-> 旧的 `MacApp/`、`WinApp/` 工程已在验收通过后清理；合并前的完整代码仍可通过 git tag `pre-merge-backup`（commit `4a2ddf9`）随时回滚。目录迁移前的代码可通过 git tag `pre-relocation-backup` 回滚。
+> The old `MacApp/` and `WinApp/` projects were removed after acceptance; the full pre-merge code can still be rolled back via git tag `pre-merge-backup` (commit `4a2ddf9`). Code before the directory relocation can be rolled back via git tag `pre-relocation-backup`.
 
-> 平台差异已收敛为运行期条件分支：`main.ts` 用 `process.platform` 控制 GPU 开关与窗口，`preload.ts` 无条件暴露 `platform` / `win.*`，`ipc.ts` 无条件注册窗口控制 handler，`src/App.tsx` 用 `window.api.app.platform` 决定是否渲染窗口按钮。`crashHandler.ts` 全平台启用。
+> Platform differences have been consolidated into runtime branches: `main.ts` uses `process.platform` for GPU flags and windows, `preload.ts` unconditionally exposes `platform` / `win.*`, `ipc.ts` unconditionally registers window-control handlers, and `src/App.tsx` uses `window.api.app.platform` to decide whether to render window buttons. `crashHandler.ts` is enabled on all platforms.
 
-## 快速开始
+## Quick Start
 
 ```bash
 npm install
-npm run dev      # 启动开发模式
-npm test         # agent + 逻辑测试（597/0）
-npx tsc --noEmit # 类型检查
+npm run dev      # start development mode
+npm test         # agent + logic tests (597/0)
+npx tsc --noEmit # type check
 ```
 
-生产构建与打包（均在仓库根目录执行，产物统一在 `release/`）：
+Production build and packaging (run from the repository root; all outputs go to `release/`):
 
 ```bash
-# macOS：双架构 dmg（arm64 / x64），脚本末尾自动启动冒烟
+# macOS: dual-architecture dmg (arm64 / x64), smoke test starts automatically at the end
 npm run distribute:mac
 
-# Windows（可在 macOS 交叉打包）：NSIS Setup.exe + 渲染层校验
+# Windows (can be cross-built on macOS): NSIS Setup.exe + renderer verification
 npm run distribute:win
 ```
 
-## 技术栈
+## Tech Stack
 
-- 桌面：Electron 33
-- 渲染：React 18 + Vite + TypeScript + Zustand + CodeMirror
-- 数据库：mysql2 / pg / mssql / oracledb / ioredis / mongodb
-- AI：OpenAI 兼容 `/chat/completions`（function calling，SSE 流式），兼容 GPT / DeepSeek / 通义千问 / Ollama / WorkBuddy 等
-- 其它：xlsx（Excel 导出）、aes-256-gcm（密码加密）、localStorage + userData 文件持久化
+- Desktop: Electron 33
+- Renderer: React 18 + Vite + TypeScript + Zustand + CodeMirror
+- Databases: mysql2 / pg / mssql / oracledb / ioredis / mongodb
+- AI: OpenAI-compatible `/chat/completions` (function calling, SSE streaming), compatible with GPT / DeepSeek / Qwen / Ollama / WorkBuddy and more
+- Other: xlsx (Excel export), aes-256-gcm (password encryption), localStorage + userData file persistence
 
-## 文档
+## Documentation
 
-两版使用说明均保存在 `docs/`：
+User guides for both platforms are in `docs/` (Chinese and English):
 
-- macOS：`使用说明-Mac版.md`（安装包内附 `使用说明-Mac版.docx`）
-- Windows：`使用说明-Win版.md`（安装包内附 `使用说明-Win版.docx`）
+- macOS: `使用说明-Mac版.md` / `User-Guide-Mac.en.md` (the installer includes `使用说明-Mac版.docx` / `User-Guide-Mac.en.docx`)
+- Windows: `使用说明-Win版.md` / `User-Guide-Win.en.md` (the installer includes `使用说明-Win版.docx` / `User-Guide-Win.en.docx`)
 
-## 版权与许可
+> When editing a document, please update its corresponding language version as well.
 
-本项目采用 **Business Source License 1.1（BSL 1.1）** 授权，完整条款见仓库根目录的 [LICENSE](./LICENSE)。这是一种「源码公开、非开源」的许可证：
+## License
 
-- **允许**：个人使用、学术研究、教学、非营利组织内部使用等非商业目的；复制、修改、创建衍生作品、再分发（须保留本许可证）。
-- **限制**：以营利为目的的实体在生产环境中使用本项目，或将本项目作为服务提供给第三方，需事先获得著作权人（Licensor: 陈学成）的单独书面商业授权。
-- **Change Date：2029-12-01**。届时或首次公开发布满四年（以较早者为准），本项目自动转为 **Apache License 2.0**，所有人可无条件使用。
+This project is licensed under the **Business Source License 1.1 (BSL 1.1)**; see [LICENSE](./LICENSE) for the full terms. It is a "source-available, not open-source" license:
 
-「Cylinx」名称与 Logo 为商标，不随本许可证授权，保留归著作权人所有。
+- **Permitted**: non-commercial purposes such as personal use, academic research, teaching, and internal use by non-profit organizations; copying, modifying, creating derivative works, and redistribution (subject to retaining this license).
+- **Restricted**: for-profit entities using the project in production, or providing the project as a service to third parties, require a separate written commercial license from the copyright holder (Licensor: Chen Xuecheng).
+- **Change Date: 2029-12-01**. On that date, or four years after first public release (whichever is earlier), the project automatically converts to the **Apache License 2.0**, free for everyone to use.
 
-> 本项目部分代码包含第三方 MIT 许可归属声明（如 `electron/workbuddy.ts` 中 © Ebony-Vinyl/Corinne Hu），该部分仍遵循其原有 MIT 许可，本项目许可证不覆盖之。
+The "Cylinx" name and logo are trademarks and are not licensed under this license; all rights remain with the copyright holder.
+
+> Part of this project's code contains third-party MIT attribution notices (e.g. © Ebony-Vinyl/Corinne Hu in `electron/workbuddy.ts`); that portion remains under its original MIT license and is not covered by this project's license.

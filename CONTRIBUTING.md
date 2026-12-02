@@ -33,6 +33,7 @@
   npm run distribute:win
   ```
 - UI 文案使用中文；改动尽量最小化，不要动无关文件。
+- **文档双语维护**：仓库中的文档（README、`docs/`、`wiki-pages/`）均提供中英双语版本。GitHub 默认展示英文 README（`README.md`），中文版为 `README.zh-CN.md`；其他文档中英文版用 `.en` 后缀（如 `docs/User-Guide-Mac.en.md`），wiki 中用 `EN-` 前缀。修改任一语言文档时，必须同步更新对应版本；`.docx` 请勿直接在 Word 中修改。
 
 ## 许可
 

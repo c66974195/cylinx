@@ -70,9 +70,10 @@ if [ $RC -eq 0 ]; then
   echo "🎉 打包完成！分发文件已生成在项目的 release/ 目录："
   echo "   - Cylinx-0.1.0-arm64.dmg   Apple Silicon（M 系列）专用"
   echo "   - Cylinx-0.1.0-x64.dmg     Intel 芯片专用"
-  echo "   - 使用说明-Mac版.docx     用户文档（macOS 版）"
+  echo "   - 使用说明-Mac版.docx     用户文档（macOS 中文版）"
+  echo "   - User-Guide-Mac.en.docx 用户文档（macOS 英文版）"
   echo ""
-  echo "   把《使用说明-Mac版.docx》与对应芯片的 dmg 一起发给对方即可（按芯片选其一）。"
+  echo "   把《使用说明-Mac版.docx》和《User-Guide-Mac.en.docx》与对应芯片的 dmg 一起发给对方即可（按芯片选其一）。"
   echo "   打包完成后 Cylinx 已自动启动，可直接体验最新版本。"
 else
   echo "⚠️  打包过程中出现错误（退出码 $RC）。"

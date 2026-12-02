@@ -10,7 +10,7 @@
 #      Universal 合并阶段在部分网络环境下持续失败，故改用「双架构单包」方案：
 #      分发时按芯片选，Apple Silicon 用 *-arm64.dmg，Intel 用 *-x64.dmg。
 #      产物先输出到 /tmp 临时目录作为中转，再拷回项目 release/（保持 release/ 干净）。
-#   4. 把《使用说明-Mac版.docx》复制到 release/ 目录，与 dmg 一起发给用户。
+#   4. 把《使用说明-Mac版.docx》及英文版 User-Guide-Mac.en.docx 复制到 release/ 目录，与 dmg 一起发给用户。
 #   5. 打包完成后立即启动成品 app 做冒烟验证（launch-packaged.sh 自动执行）。
 #
 # 用法（本机 Terminal.app / iTerm / WorkBuddy 内置终端均可）：
@@ -135,18 +135,20 @@ done
 echo "==> [4/4] 归集产物到 release/ 并附上使用说明..."
 mkdir -p release
 # 先清掉 release/ 里旧的 dmg 与旧版说明（含通用旧命名），再拷最新产物
-rm -f release/*.dmg release/使用说明.md release/使用说明.docx release/使用说明-Mac版.docx 2>/dev/null || true
+rm -f release/*.dmg release/使用说明.md release/使用说明.docx release/使用说明-Mac版.docx release/User-Guide-Mac.en.docx 2>/dev/null || true
 cp "$OUTDIR"/*.dmg release/
 cp "docs/使用说明-Mac版.docx" "release/使用说明-Mac版.docx"
+cp "docs/User-Guide-Mac.en.docx" "release/User-Guide-Mac.en.docx"
 
 echo ""
 echo "✅ 完成！分发文件位于："
 ls -lh release/*.dmg 2>/dev/null || true
 echo "    - release/Cylinx-0.1.0-arm64.dmg       Apple Silicon（M 系列）专用"
 echo "    - release/Cylinx-0.1.0-x64.dmg         Intel 芯片专用"
-echo "    - release/使用说明-Mac版.docx           用户文档（macOS 版）：软件介绍 / 功能介绍 / 使用说明"
+echo "    - release/使用说明-Mac版.docx           用户文档（macOS 中文版）：软件介绍 / 功能介绍 / 使用说明"
+echo "    - release/User-Guide-Mac.en.docx      用户文档（macOS 英文版）：Introduction / Features / User Guide"
 echo ""
-echo "📦 分发时请把《使用说明-Mac版.docx》与对应芯片的 dmg 一起发送（按对方芯片选其一即可）。"
+echo "📦 分发时请把《使用说明-Mac版.docx》和《User-Guide-Mac.en.docx》与对应芯片的 dmg 一起发送（按对方芯片选其一即可）。"
 
 # 5) 打包完成后立即启动成品 app 做冒烟验证（用户约定）。
 #    - 由 launch-packaged.sh 从 release/ 里按本机芯片取 dmg，挂载取出 app 后启动并确认进程存活。

@@ -1,3 +1,5 @@
+> 中文 | [English](EN-Home.md)
+
 # Cylinx Wiki 首页
 
 > Cylinx —— 内置 AI Agent 的数据库可视化管理工具（macOS / Windows）。
@@ -8,18 +10,19 @@
 
 ## 页面导航
 
-| 页面 | 说明 |
-| :--- | :--- |
-| [快速上手](快速上手.md) | 5 分钟跑通：建连接 → 问数据 → 看结果 |
-| [安装指南](安装指南.md) | macOS dmg / Gatekeeper；Windows Setup.exe / SmartScreen |
-| [功能特性](功能特性.md) | 核心能力一览（AI Agent、多表批量、SQL 纠错、模型组等） |
-| [常见问题](常见问题.md) | 连接失败、AI 没反应、数据存在哪里等 |
-| [架构说明](架构说明.md) | 单一工程、技术栈、目录结构 |
-| [开发指南](开发指南.md) | 本地开发、测试、双端打包命令 |
-| [更新日志](更新日志.md) | v0.1.0 功能、下载与校验 |
-| [质量分析报告](质量分析报告.md) | 工具链质量分析：覆盖率、重复率、依赖漏洞与改进建议 |
+| 中文页面 | 说明 | English |
+| :--- | :--- | :--- |
+| [快速上手](快速上手.md) | 5 分钟跑通：建连接 → 问数据 → 看结果 | [Quick Start](EN-Quick-Start.md) |
+| [安装指南](安装指南.md) | macOS dmg / Gatekeeper；Windows Setup.exe / SmartScreen | [Installation](EN-Installation.md) |
+| [功能特性](功能特性.md) | 核心能力一览（AI Agent、多表批量、SQL 纠错、模型组等） | [Features](EN-Features.md) |
+| [常见问题](常见问题.md) | 连接失败、AI 没反应、数据存在哪里等 | [FAQ](EN-FAQ.md) |
+| [架构说明](架构说明.md) | 单一工程、技术栈、目录结构 | [Architecture](EN-Architecture.md) |
+| [开发指南](开发指南.md) | 本地开发、测试、双端打包命令 | [Development](EN-Development.md) |
+| [更新日志](更新日志.md) | v0.1.0 功能、下载与校验 | [Changelog](EN-Changelog.md) |
+| [使用说明](使用说明.md) | 两版共性内容（安装包内附 docx） | [User Guide](EN-User-Guide.md) |
+| [双端合并记录](双端合并记录.md) | 2026-12-02 双工程合并过程与验证（过程文档） | [Merge Record](EN-Merge-Record.md) |
 
-> Gitee Wiki 侧边栏可在「Wiki 管理 → 页面列表」里按上表顺序建页并拖动排序。
+> Gitee Wiki 侧边栏可在「Wiki 管理 → 页面列表」里按上表顺序建页并拖动排序；英文页以 `EN-` 前缀命名，同样按上表顺序建页。
 
 ## 下载
 

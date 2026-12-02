@@ -54,6 +54,13 @@
           "x": 410,
           "y": 360,
           "type": "file",
+          "path": "docs/User-Guide-Mac.en.docx",
+          "name": "User-Guide-Mac.en.docx"
+        },
+        {
+          "x": 130,
+          "y": 440,
+          "type": "file",
           "path": "scripts/修复打不开.command",
           "name": "打不开点我.command"
         }

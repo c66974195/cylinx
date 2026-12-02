@@ -1,3 +1,5 @@
+> 中文 | [English](User-Guide-Win.en.md)
+
 # Cylinx 使用说明（Windows 版）
 
 > 版本 0.1.0 ｜ 一款面向开发者的 AI 数据库可视化管理工具
