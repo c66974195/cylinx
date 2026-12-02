@@ -36,6 +36,27 @@ function newModelId(): string {
   return 'm_' + Math.random().toString(36).slice(2, 9) + Math.random().toString(36).slice(2, 6)
 }
 
+/** 由上游模型条目构造 ModelConfig（合并与重建共用，避免两处字段同步漂移） */
+function makeModelFromEntry(
+  e: ChannelEntry,
+  opts: MergeOptions,
+  extras: Partial<ModelConfig> = {}
+): ModelConfig {
+  return {
+    id: newModelId(),
+    name: e.name || e.id,
+    apiKey: opts.apiKey,
+    baseURL: opts.baseURL,
+    model: e.id,
+    contextWindow: e.contextWindow,
+    maxOutput: e.maxOutput,
+    group: opts.group,
+    ...(e.badges && e.badges.length ? { badges: e.badges } : {}),
+    ...extras,
+    ...(opts.channelKey ? { channelKey: opts.channelKey } : {})
+  }
+}
+
 /** 判断某条已有模型是否属于该渠道（用于升级前旧数据的归类） */
 function belongsTo(m: ModelConfig, opts: MergeOptions): boolean {
   if (opts.channelKey && m.channelKey === opts.channelKey) return true
@@ -99,18 +120,7 @@ export function mergeChannelModels(
   for (const e of entries) {
     if (!e.id) continue
     if (byModel.has(e.id)) continue
-    const created: ModelConfig = {
-      id: newModelId(),
-      name: e.name || e.id,
-      apiKey: opts.apiKey,
-      baseURL: opts.baseURL,
-      model: e.id,
-      contextWindow: e.contextWindow,
-      maxOutput: e.maxOutput,
-      group: opts.group,
-      ...(e.badges && e.badges.length ? { badges: e.badges } : {})
-    }
-    if (opts.channelKey) created.channelKey = opts.channelKey
+    const created = makeModelFromEntry(e, opts)
     byModel.set(e.id, created)
     models.push(created)
     added += 1
@@ -143,20 +153,10 @@ export function rebuildGroupModels(
   for (const e of entries) {
     if (!e.id || seen.has(e.id)) continue
     seen.add(e.id)
-    const created: ModelConfig = {
-      id: newModelId(),
-      name: e.name || e.id,
-      apiKey: opts.apiKey,
-      baseURL: opts.baseURL,
-      model: e.id,
-      contextWindow: e.contextWindow,
-      maxOutput: e.maxOutput,
-      group: opts.group,
-      ...(e.badges && e.badges.length ? { badges: e.badges } : {}),
+    const created = makeModelFromEntry(e, opts, {
       ...(e.description ? { description: e.description } : {}),
       ...(e.iconUrl ? { iconUrl: e.iconUrl } : {})
-    }
-    if (opts.channelKey) created.channelKey = opts.channelKey
+    })
     fresh.push(created)
   }
 

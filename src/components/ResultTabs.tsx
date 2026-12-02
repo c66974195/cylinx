@@ -7,6 +7,7 @@ import { useStore } from '../store'
 import { normalizeDbType, isSqlConn } from '../connType'
 import { sqlAutocompletionExtensions } from '../sqlCompletions'
 import { ResultGrid } from './ResultGrid'
+import { TabContextMenu } from './TabContextMenu'
 
 /**
  * 数据展示区：查询结果标签栏 + 结果表格。
@@ -157,52 +158,23 @@ export function ResultTabs() {
           </div>
         </div>
       )}
+      {/* 右键菜单（公共 TabContextMenu）：关闭其它 / 关闭右侧所有 / 关闭左侧所有 / 关闭所有，批量关闭激活右侧优先 */}
       {ctxTab && (
-        <>
-          <div className="ctx-overlay" onClick={closeTabMenu} onContextMenu={(e) => { e.preventDefault(); closeTabMenu() }} />
-          <div className="ctx-menu" style={{ left: ctxTab.x, top: ctxTab.y }} onClick={(e) => e.stopPropagation()}>
-            <div className="ctx-title">标签操作</div>
+        <TabContextMenu
+          tabs={tabs}
+          ctxTab={ctxTab}
+          title="标签操作"
+          onClose={closeTabMenu}
+          onCloseTabs={closeTabs}
+          extraItems={
             <div
               className="ctx-item"
-              onClick={() => { startRename(ctxTab!.id); closeTabMenu() }}
+              onClick={() => { startRename(ctxTab.id); closeTabMenu() }}
             >
               重命名
             </div>
-            {(() => {
-              const idx = tabs.findIndex((t) => t.id === ctxTab!.id)
-              const ids = tabs.map((t) => t.id)
-              const other = ids.filter((id) => id !== ctxTab!.id)
-              const left = idx > 0 ? ids.slice(0, idx) : []
-              const right = idx >= 0 && idx < tabs.length - 1 ? ids.slice(idx + 1) : []
-              return (
-                <>
-                  <div
-                    className={'ctx-item' + (other.length === 0 ? ' disabled' : '')}
-                    onClick={() => { if (other.length === 0) return; closeTabs(other); closeTabMenu() }}
-                  >
-                    关闭其它（{other.length}）
-                  </div>
-                  <div
-                    className={'ctx-item' + (right.length === 0 ? ' disabled' : '')}
-                    onClick={() => { if (right.length === 0) return; closeTabs(right); closeTabMenu() }}
-                  >
-                    关闭右侧所有（{right.length}）
-                  </div>
-                  <div
-                    className={'ctx-item' + (left.length === 0 ? ' disabled' : '')}
-                    onClick={() => { if (left.length === 0) return; closeTabs(left); closeTabMenu() }}
-                  >
-                    关闭左侧所有（{left.length}）
-                  </div>
-                  <div className="ctx-sep" />
-                  <div className="ctx-item danger" onClick={() => { closeTabs(ids); closeTabMenu() }}>
-                    关闭所有（{tabs.length}）
-                  </div>
-                </>
-              )
-            })()}
-          </div>
-        </>
+          }
+        />
       )}
       {sqlText && (
         <div className="result-sqlbar">

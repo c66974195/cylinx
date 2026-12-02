@@ -2781,6 +2781,36 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         /\.group-drop-before/.test(cssSrc))
   }
 
+  // ===== 待执行任务队列（执行中入队 / 取消 / 编辑 / 插入） =====
+  console.log('— 待执行任务队列 —')
+  {
+    const storeSrc = readFileSync(path.join(process.cwd(), 'src/store.ts'), 'utf-8')
+    const panelSrc = readFileSync(path.join(process.cwd(), 'src/components/AiPanel.tsx'), 'utf-8')
+    const cssSrc = readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf-8')
+    const queueSrc = readFileSync(path.join(process.cwd(), 'src/components/TaskQueue.tsx'), 'utf-8')
+    ok('队列：State 四项 action（入队/取消/编辑/插入）+ 运行态入队判断',
+      /aiTaskQueue: QueuedAiTask\[\]/.test(storeSrc) &&
+        /enqueueAiTask: \(text: string, attachments\?: Attachment\[\]\) => void/.test(storeSrc) &&
+        /cancelQueuedAiTask: \(id: string\) => void/.test(storeSrc) &&
+        /editQueuedAiTask: \(id: string, text: string\) => void/.test(storeSrc) &&
+        /insertQueuedAiTask: \(id: string\) => void/.test(storeSrc) &&
+        /if \(get\(\)\.aiRunning \|\| get\(\)\.aiAnalyzingError\) \{\s*get\(\)\.enqueueAiTask\(t, attachments\)/.test(storeSrc))
+    ok('队列：编辑原地替换保留 id、插入写入用户气泡、任务结束自动链式推进',
+      /t\.id === id \? \{ \.\.\.t, text \} : t/.test(storeSrc) &&
+        /type: 'user', text: bubbleText, runId: task\.id/.test(storeSrc) &&
+        /async drainAiTaskQueue\(\)/.test(storeSrc) &&
+        /await get\(\)\.drainAiTaskQueue\(\)/.test(storeSrc))
+    ok('队列：UI 灰按钮可点击入队 + 队列项取消/编辑/插入按钮',
+      /className=\{'btn primary' \+ \(analyzingError \? ' is-queuable' : ''\)/.test(panelSrc) &&
+        /if \(running \|\| analyzingError\) \{\s*enqueueAiTask\(t, attachments\)/.test(panelSrc) &&
+        /<TaskQueue[\s\S]{0,200}onCancel=\{cancelQueuedAiTask\}/.test(panelSrc) &&
+        /title="取消任务"/.test(queueSrc) && /title="编辑任务/.test(queueSrc) && /title="插入对话/.test(queueSrc))
+    ok('队列：灰色按钮与队列列表样式',
+      /\.btn\.primary\.is-queuable \{[\s\S]{0,200}background: #64748b/.test(cssSrc) &&
+        /\.btn\.primary\.is-queuable:disabled \{[\s\S]{0,100}cursor: not-allowed/.test(cssSrc) &&
+        /\.ai-task-queue \{/.test(cssSrc) && /\.ai-task-queue-item \{/.test(cssSrc))
+  }
+
 console.log('')
 console.log(`🎉 逻辑测试完成：通过 ${pass}，失败 ${fail}`)
 process.exit(fail > 0 ? 1 : 0)})()

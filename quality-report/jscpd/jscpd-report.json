@@ -1,6 +1,6 @@
 {
   "statistics": {
-    "detectionDate": "2026-12-02T05:30:31.556Z",
+    "detectionDate": "2026-12-02T05:53:12.120Z",
     "formats": {
       "typescript": {
         "sources": {
@@ -8,11 +8,11 @@
             "lines": 599,
             "tokens": 7237,
             "sources": 1,
-            "clones": 0,
-            "duplicatedLines": 0,
-            "duplicatedTokens": 0,
-            "percentage": 0,
-            "percentageTokens": 0,
+            "clones": 2,
+            "duplicatedLines": 6,
+            "duplicatedTokens": 164,
+            "percentage": 1,
+            "percentageTokens": 2.27,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
@@ -114,13 +114,13 @@
           },
           "electron/modelMerge.ts": {
             "lines": 170,
-            "tokens": 1716,
+            "tokens": 1656,
             "sources": 1,
-            "clones": 2,
-            "duplicatedLines": 18,
-            "duplicatedTokens": 244,
-            "percentage": 10.59,
-            "percentageTokens": 14.22,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
@@ -292,15 +292,27 @@
             "newDuplicatedLines": 0,
             "newClones": 0
           },
-          "src/util.ts": {
-            "lines": 184,
-            "tokens": 1035,
+          "src/components/useMenuPosition.ts": {
+            "lines": 23,
+            "tokens": 246,
             "sources": 1,
             "clones": 0,
             "duplicatedLines": 0,
             "duplicatedTokens": 0,
             "percentage": 0,
             "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/util.ts": {
+            "lines": 184,
+            "tokens": 1035,
+            "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 4,
+            "duplicatedTokens": 94,
+            "percentage": 2.17,
+            "percentageTokens": 9.08,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
@@ -368,23 +380,23 @@
             "lines": 109,
             "tokens": 1601,
             "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 4,
+            "duplicatedTokens": 94,
+            "percentage": 3.67,
+            "percentageTokens": 5.87,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/api.ts": {
+            "lines": 278,
+            "tokens": 3028,
+            "sources": 1,
             "clones": 0,
             "duplicatedLines": 0,
             "duplicatedTokens": 0,
             "percentage": 0,
             "percentageTokens": 0,
-            "newDuplicatedLines": 0,
-            "newClones": 0
-          },
-          "src/api.ts": {
-            "lines": 302,
-            "tokens": 3235,
-            "sources": 1,
-            "clones": 2,
-            "duplicatedLines": 26,
-            "duplicatedTokens": 244,
-            "percentage": 8.61,
-            "percentageTokens": 7.54,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
@@ -402,14 +414,14 @@
           }
         },
         "total": {
-          "lines": 6760,
-          "tokens": 70361,
-          "sources": 33,
+          "lines": 6759,
+          "tokens": 70340,
+          "sources": 34,
           "clones": 4,
-          "duplicatedLines": 43,
-          "duplicatedTokens": 537,
-          "percentage": 0.64,
-          "percentageTokens": 0.76,
+          "duplicatedLines": 28,
+          "duplicatedTokens": 469,
+          "percentage": 0.41,
+          "percentageTokens": 0.67,
           "newDuplicatedLines": 0,
           "newClones": 0
         }
@@ -417,14 +429,14 @@
       "javascript": {
         "sources": {
           "src/components/WorkspaceTabs.tsx": {
-            "lines": 92,
-            "tokens": 1129,
+            "lines": 61,
+            "tokens": 569,
             "sources": 1,
-            "clones": 1,
-            "duplicatedLines": 15,
-            "duplicatedTokens": 163,
-            "percentage": 16.3,
-            "percentageTokens": 14.44,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
@@ -461,6 +473,18 @@
             "duplicatedTokens": 94,
             "percentage": 19.05,
             "percentageTokens": 11.27,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/TabContextMenu.tsx": {
+            "lines": 25,
+            "tokens": 386,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
@@ -513,14 +537,14 @@
             "newClones": 0
           },
           "src/components/ResultTabs.tsx": {
-            "lines": 119,
-            "tokens": 1441,
+            "lines": 90,
+            "tokens": 876,
             "sources": 1,
-            "clones": 1,
-            "duplicatedLines": 15,
-            "duplicatedTokens": 163,
-            "percentage": 12.61,
-            "percentageTokens": 11.31,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
@@ -636,24 +660,24 @@
             "lines": 140,
             "tokens": 1293,
             "sources": 1,
-            "clones": 0,
-            "duplicatedLines": 0,
-            "duplicatedTokens": 0,
-            "percentage": 0,
-            "percentageTokens": 0,
+            "clones": 2,
+            "duplicatedLines": 62,
+            "duplicatedTokens": 420,
+            "percentage": 44.29,
+            "percentageTokens": 32.48,
             "newDuplicatedLines": 0,
             "newClones": 0
           }
         },
         "total": {
-          "lines": 2604,
-          "tokens": 29025,
-          "sources": 19,
+          "lines": 2569,
+          "tokens": 28286,
+          "sources": 20,
           "clones": 2,
-          "duplicatedLines": 27,
-          "duplicatedTokens": 257,
-          "percentage": 1.04,
-          "percentageTokens": 0.89,
+          "duplicatedLines": 43,
+          "duplicatedTokens": 304,
+          "percentage": 1.67,
+          "percentageTokens": 1.07,
           "newDuplicatedLines": 0,
           "newClones": 0
         }
@@ -661,14 +685,14 @@
       "tsx": {
         "sources": {
           "src/components/WorkspaceTabs.tsx": {
-            "lines": 150,
-            "tokens": 1776,
+            "lines": 120,
+            "tokens": 1228,
             "sources": 1,
-            "clones": 1,
-            "duplicatedLines": 37,
-            "duplicatedTokens": 513,
-            "percentage": 24.67,
-            "percentageTokens": 28.89,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
@@ -688,23 +712,35 @@
             "lines": 674,
             "tokens": 6570,
             "sources": 1,
+            "clones": 2,
+            "duplicatedLines": 42,
+            "duplicatedTokens": 302,
+            "percentage": 6.23,
+            "percentageTokens": 4.6,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/TableContextMenu.tsx": {
+            "lines": 116,
+            "tokens": 1248,
+            "sources": 1,
+            "clones": 6,
+            "duplicatedLines": 22,
+            "duplicatedTokens": 415,
+            "percentage": 18.97,
+            "percentageTokens": 33.25,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/TabContextMenu.tsx": {
+            "lines": 63,
+            "tokens": 743,
+            "sources": 1,
             "clones": 0,
             "duplicatedLines": 0,
             "duplicatedTokens": 0,
             "percentage": 0,
             "percentageTokens": 0,
-            "newDuplicatedLines": 0,
-            "newClones": 0
-          },
-          "src/components/TableContextMenu.tsx": {
-            "lines": 128,
-            "tokens": 1415,
-            "sources": 1,
-            "clones": 1,
-            "duplicatedLines": 17,
-            "duplicatedTokens": 205,
-            "percentage": 13.28,
-            "percentageTokens": 14.49,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
@@ -724,11 +760,11 @@
             "lines": 424,
             "tokens": 4231,
             "sources": 1,
-            "clones": 0,
-            "duplicatedLines": 0,
-            "duplicatedTokens": 0,
-            "percentage": 0,
-            "percentageTokens": 0,
+            "clones": 4,
+            "duplicatedLines": 19,
+            "duplicatedTokens": 321,
+            "percentage": 4.48,
+            "percentageTokens": 7.59,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
@@ -736,11 +772,11 @@
             "lines": 130,
             "tokens": 1050,
             "sources": 1,
-            "clones": 0,
-            "duplicatedLines": 0,
-            "duplicatedTokens": 0,
-            "percentage": 0,
-            "percentageTokens": 0,
+            "clones": 2,
+            "duplicatedLines": 14,
+            "duplicatedTokens": 156,
+            "percentage": 10.77,
+            "percentageTokens": 14.86,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
@@ -748,23 +784,23 @@
             "lines": 619,
             "tokens": 6908,
             "sources": 1,
-            "clones": 0,
-            "duplicatedLines": 0,
-            "duplicatedTokens": 0,
-            "percentage": 0,
-            "percentageTokens": 0,
+            "clones": 1,
+            "duplicatedLines": 4,
+            "duplicatedTokens": 58,
+            "percentage": 0.65,
+            "percentageTokens": 0.84,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
           "src/components/ResultTabs.tsx": {
-            "lines": 241,
-            "tokens": 2961,
+            "lines": 213,
+            "tokens": 2408,
             "sources": 1,
-            "clones": 1,
-            "duplicatedLines": 37,
-            "duplicatedTokens": 513,
-            "percentage": 15.35,
-            "percentageTokens": 17.33,
+            "clones": 2,
+            "duplicatedLines": 11,
+            "duplicatedTokens": 173,
+            "percentage": 5.16,
+            "percentageTokens": 7.18,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
@@ -829,14 +865,14 @@
             "newClones": 0
           },
           "src/components/FieldContextMenu.tsx": {
-            "lines": 67,
-            "tokens": 591,
+            "lines": 54,
+            "tokens": 415,
             "sources": 1,
             "clones": 1,
-            "duplicatedLines": 17,
-            "duplicatedTokens": 205,
-            "percentage": 25.37,
-            "percentageTokens": 34.69,
+            "duplicatedLines": 6,
+            "duplicatedTokens": 111,
+            "percentage": 11.11,
+            "percentageTokens": 26.75,
             "newDuplicatedLines": 0,
             "newClones": 0
           },
@@ -902,33 +938,69 @@
           }
         },
         "total": {
-          "lines": 4804,
-          "tokens": 51336,
-          "sources": 20,
-          "clones": 2,
-          "duplicatedLines": 54,
-          "duplicatedTokens": 718,
-          "percentage": 1.12,
-          "percentageTokens": 1.4,
+          "lines": 4784,
+          "tokens": 50635,
+          "sources": 21,
+          "clones": 9,
+          "duplicatedLines": 59,
+          "duplicatedTokens": 768,
+          "percentage": 1.23,
+          "percentageTokens": 1.52,
           "newDuplicatedLines": 0,
           "newClones": 0
         }
       }
     },
     "total": {
-      "lines": 14168,
-      "tokens": 150722,
-      "sources": 72,
-      "clones": 8,
-      "duplicatedLines": 124,
-      "duplicatedTokens": 1512,
-      "percentage": 0.88,
-      "percentageTokens": 1,
+      "lines": 14112,
+      "tokens": 149261,
+      "sources": 75,
+      "clones": 15,
+      "duplicatedLines": 130,
+      "duplicatedTokens": 1541,
+      "percentage": 0.92,
+      "percentageTokens": 1.03,
       "newDuplicatedLines": 0,
       "newClones": 0
     }
   },
   "duplicates": [
+    {
+      "format": "typescript",
+      "lines": 4,
+      "fragment": "for (let i = 0; i < after.columns.length; i++) {\n      const col = after.columns[i]\n      if (!isPureNew(col)) continue\n      const prev = i > 0 ? after.columns[i - 1] :",
+      "tokens": 0,
+      "firstFile": {
+        "name": "electron/tableSchema.ts",
+        "start": 388,
+        "end": 391,
+        "startLoc": {
+          "line": 388,
+          "column": 5,
+          "position": 4589
+        },
+        "endLoc": {
+          "line": 391,
+          "column": 2,
+          "position": 4671
+        }
+      },
+      "secondFile": {
+        "name": "electron/tableSchema.ts",
+        "start": 303,
+        "end": 306,
+        "startLoc": {
+          "line": 303,
+          "column": 5,
+          "position": 3354
+        },
+        "endLoc": {
+          "line": 306,
+          "column": 2,
+          "position": 3435
+        }
+      }
+    },
     {
       "format": "typescript",
       "lines": 13,
@@ -966,110 +1038,290 @@
       }
     },
     {
-      "format": "typescript",
-      "lines": 10,
-      "fragment": "const created: ModelConfig = {\n      id: newModelId(),\n      name: e.name || e.id,\n      apiKey: opts.apiKey,\n      baseURL: opts.baseURL,\n      model: e.id,\n      contextWindow: e.contextWindow,\n      maxOutput: e.maxOutput,\n      group: opts.group,\n      ...(e.badges && e.badges.length ? { badges: e.badges } : {}),",
+      "format": "tsx",
+      "lines": 22,
+      "fragment": "/>\n                            {c.name}\n                          </label>\n                        ))}\n                      </div>\n                      <button\n                        className=\"btn ghost tiny danger-text\"\n                        onClick={() =>\n                          patchDraft((d) => ({\n                            foreignKeys: d.foreignKeys.filter((_, idx2) => idx2 !== i)\n                          }))\n                        }\n                      >\n                        删除\n                      </button>\n                    </div>\n                  ))}\n                  <button\n                    className=\"btn ghost small\"\n                    onClick={() => patchDraft((d) => ({ foreignKeys: [...d.foreignKeys, emptyFk()] }))}\n                  >\n                    ＋ 添加外键",
       "tokens": 0,
       "firstFile": {
-        "name": "electron/modelMerge.ts",
-        "start": 146,
-        "end": 155,
+        "name": "src/components/TableEditorModal.tsx",
+        "start": 529,
+        "end": 550,
         "startLoc": {
-          "line": 146,
-          "column": 5,
-          "position": 1341
+          "line": 529,
+          "column": 29,
+          "position": 5252
         },
         "endLoc": {
-          "line": 155,
-          "column": 2,
-          "position": 1463
+          "line": 550,
+          "column": 5,
+          "position": 5403
         }
       },
       "secondFile": {
-        "name": "electron/modelMerge.ts",
-        "start": 102,
-        "end": 112,
+        "name": "src/components/TableEditorModal.tsx",
+        "start": 447,
+        "end": 468,
         "startLoc": {
-          "line": 102,
+          "line": 447,
+          "column": 31,
+          "position": 4508
+        },
+        "endLoc": {
+          "line": 468,
           "column": 5,
-          "position": 859
-        },
-        "endLoc": {
-          "line": 112,
-          "column": 2,
-          "position": 983
-        }
-      }
-    },
-    {
-      "format": "javascript",
-      "lines": 16,
-      "fragment": "()}\n                  >×</button>\n                </div>\n              )\n            })}\n          </div>\n        </div>\n      )}\n      {ctxTab && (\n        <>\n          <div className=\"ctx-overlay\" onClick={closeTabMenu} onContextMenu={(e) => { e.preventDefault(); closeTabMenu() }} />\n          <div className=\"ctx-menu\" style={{ left: ctxTab.x, top: ctxTab.y }} onClick={(e) => e.stopPropagation()}>\n            <div className=\"ctx-title\">标签操作</div>\n            <div\n              className=\"ctx-item\"\n              onClick={(",
-      "tokens": 0,
-      "firstFile": {
-        "name": "src/components/ResultTabs.tsx",
-        "start": 152,
-        "end": 167,
-        "startLoc": {
-          "line": 152,
-          "column": 16,
-          "position": 1911
-        },
-        "endLoc": {
-          "line": 167,
-          "column": 2,
-          "position": 2074
-        }
-      },
-      "secondFile": {
-        "name": "src/components/WorkspaceTabs.tsx",
-        "start": 101,
-        "end": 120,
-        "startLoc": {
-          "line": 101,
-          "column": 7,
-          "position": 1088
-        },
-        "endLoc": {
-          "line": 120,
-          "column": 11,
-          "position": 1404
+          "position": 4660
         }
       }
     },
     {
       "format": "tsx",
-      "lines": 38,
-      "fragment": "</div>\n            {(() => {\n              const idx = tabs.findIndex((t) => t.id === ctxTab!.id)\n              const ids = tabs.map((t) => t.id)\n              const other = ids.filter((id) => id !== ctxTab!.id)\n              const left = idx > 0 ? ids.slice(0, idx) : []\n              const right = idx >= 0 && idx < tabs.length - 1 ? ids.slice(idx + 1) : []\n              return (\n                <>\n                  <div\n                    className={'ctx-item' + (other.length === 0 ? ' disabled' : '')}\n                    onClick={() => { if (other.length === 0) return; closeTabs(other); closeTabMenu() }}\n                  >\n                    关闭其它（{other.length}）\n                  </div>\n                  <div\n                    className={'ctx-item' + (right.length === 0 ? ' disabled' : '')}\n                    onClick={() => { if (right.length === 0) return; closeTabs(right); closeTabMenu() }}\n                  >\n                    关闭右侧所有（{right.length}）\n                  </div>\n                  <div\n                    className={'ctx-item' + (left.length === 0 ? ' disabled' : '')}\n                    onClick={() => { if (left.length === 0) return; closeTabs(left); closeTabMenu() }}\n                  >\n                    关闭左侧所有（{left.length}）\n                  </div>\n                  <div className=\"ctx-sep\" />\n                  <div className=\"ctx-item danger\" onClick={() => { closeTabs(ids); closeTabMenu() }}>\n                    关闭所有（{tabs.length}）\n                  </div>\n                </>\n              )\n            })()}\n          </div>\n        </>\n      )}\n      {sqlText",
+      "lines": 4,
+      "fragment": "\"\n        >\n          <svg width=\"13\" height=\"13\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" strokeWidth=\"1.4\" strokeLinecap=\"round\" strokeLinejoin=\"round\">\n            <path d=\"M3.5 8h9M5.8 5.5 3.5 8l2.3 2.5M10.2 5.5 12.5 8l-2.3 2.5",
       "tokens": 0,
       "firstFile": {
-        "name": "src/components/ResultTabs.tsx",
-        "start": 170,
-        "end": 207,
+        "name": "src/components/TableContextMenu.tsx",
+        "start": 85,
+        "end": 88,
         "startLoc": {
-          "line": 170,
-          "column": 13,
-          "position": 2103
+          "line": 85,
+          "column": 31,
+          "position": 851
         },
         "endLoc": {
-          "line": 207,
-          "column": 8,
-          "position": 2616
+          "line": 88,
+          "column": 56,
+          "position": 915
         }
       },
       "secondFile": {
-        "name": "src/components/WorkspaceTabs.tsx",
-        "start": 110,
-        "end": 147,
+        "name": "src/components/TableContextMenu.tsx",
+        "start": 74,
+        "end": 66,
         "startLoc": {
-          "line": 110,
-          "column": 5,
-          "position": 1221
+          "line": 74,
+          "column": 25,
+          "position": 718
         },
         "endLoc": {
-          "line": 147,
-          "column": 38,
-          "position": 1742
+          "line": 66,
+          "column": 34,
+          "position": 652
+        }
+      }
+    },
+    {
+      "format": "tsx",
+      "lines": 4,
+      "fragment": "\"\n        >\n          <svg width=\"13\" height=\"13\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" strokeWidth=\"1.4\" strokeLinecap=\"round\" strokeLinejoin=\"round\">\n            <ellipse",
+      "tokens": 0,
+      "firstFile": {
+        "name": "src/components/TableContextMenu.tsx",
+        "start": 95,
+        "end": 98,
+        "startLoc": {
+          "line": 95,
+          "column": 35,
+          "position": 972
+        },
+        "endLoc": {
+          "line": 98,
+          "column": 8,
+          "position": 1031
+        }
+      },
+      "secondFile": {
+        "name": "src/components/TableContextMenu.tsx",
+        "start": 74,
+        "end": 59,
+        "startLoc": {
+          "line": 74,
+          "column": 25,
+          "position": 718
+        },
+        "endLoc": {
+          "line": 59,
+          "column": 5,
+          "position": 503
+        }
+      }
+    },
+    {
+      "format": "tsx",
+      "lines": 5,
+      "fragment": ",\n            run: (view) => {\n              if (currentCompletions(view.state).length > 0) return false\n              const { head } = view.state.selection.main\n              if (view.state.doc.lineAt(head).number !== view",
+      "tokens": 0,
+      "firstFile": {
+        "name": "src/components/SqlEditor.tsx",
+        "start": 234,
+        "end": 238,
+        "startLoc": {
+          "line": 234,
+          "column": 12,
+          "position": 2225
+        },
+        "endLoc": {
+          "line": 238,
+          "column": 5,
+          "position": 2299
+        }
+      },
+      "secondFile": {
+        "name": "src/components/SqlEditor.tsx",
+        "start": 223,
+        "end": 227,
+        "startLoc": {
+          "line": 223,
+          "column": 10,
+          "position": 2114
+        },
+        "endLoc": {
+          "line": 227,
+          "column": 2,
+          "position": 2188
+        }
+      }
+    },
+    {
+      "format": "tsx",
+      "lines": 8,
+      "fragment": "() => {\n      document.removeEventListener('mousemove', move)\n      document.removeEventListener('mouseup', up)\n      document.removeEventListener('touchmove', move)\n      document.removeEventListener('touchend', up)\n      document.body.style.cursor = ''\n      document.body.style.userSelect = ''\n    }",
+      "tokens": 0,
+      "firstFile": {
+        "name": "src/components/Splitter.tsx",
+        "start": 99,
+        "end": 106,
+        "startLoc": {
+          "line": 99,
+          "column": 2,
+          "position": 763
+        },
+        "endLoc": {
+          "line": 106,
+          "column": 2,
+          "position": 841
+        }
+      },
+      "secondFile": {
+        "name": "src/components/Splitter.tsx",
+        "start": 79,
+        "end": 86,
+        "startLoc": {
+          "line": 79,
+          "column": 2,
+          "position": 564
+        },
+        "endLoc": {
+          "line": 86,
+          "column": 12,
+          "position": 642
+        }
+      }
+    },
+    {
+      "format": "tsx",
+      "lines": 5,
+      "fragment": ">\n    <ellipse cx=\"8\" cy=\"3.6\" rx=\"5.3\" ry=\"2\" />\n    <path d=\"M2.7 3.6v8.8c0 1.1 2.4 2 5.3 2s5.3-.9 5.3-2V3.6\" />\n    <path d=\"M2.7 8c0 1.1 2.4 2 5.3 2s5.3-.9 5.3-2\" />\n  </Icon",
+      "tokens": 0,
+      "firstFile": {
+        "name": "src/components/Sidebar.tsx",
+        "start": 64,
+        "end": 68,
+        "startLoc": {
+          "line": 64,
+          "column": 2,
+          "position": 776
+        },
+        "endLoc": {
+          "line": 68,
+          "column": 5,
+          "position": 834
+        }
+      },
+      "secondFile": {
+        "name": "src/components/TableContextMenu.tsx",
+        "start": 97,
+        "end": 101,
+        "startLoc": {
+          "line": 97,
+          "column": 2,
+          "position": 1027
+        },
+        "endLoc": {
+          "line": 101,
+          "column": 4,
+          "position": 1085
+        }
+      }
+    },
+    {
+      "format": "tsx",
+      "lines": 5,
+      "fragment": "const tables = useStore((s) => s.tables)\n  const schemaDetail = useStore((s) => s.schemaDetail)\n  const activeConn = useStore((s) => s.activeConn)\n  const theme = useStore((s) => s.theme)\n  const",
+      "tokens": 0,
+      "firstFile": {
+        "name": "src/components/ResultTabs.tsx",
+        "start": 60,
+        "end": 64,
+        "startLoc": {
+          "line": 60,
+          "column": 3,
+          "position": 796
+        },
+        "endLoc": {
+          "line": 64,
+          "column": 6,
+          "position": 876
+        }
+      },
+      "secondFile": {
+        "name": "src/components/SqlEditor.tsx",
+        "start": 89,
+        "end": 94,
+        "startLoc": {
+          "line": 89,
+          "column": 3,
+          "position": 773
+        },
+        "endLoc": {
+          "line": 94,
+          "column": 49,
+          "position": 854
+        }
+      }
+    },
+    {
+      "format": "tsx",
+      "lines": 8,
+      "fragment": "key: 'Shift-Enter',\n        run: (view) => {\n          closeCompletion(view)\n          const { head } = view.state.selection.main\n          view.dispatch({\n            changes: { from: head, insert: '\\n' },\n            selection: { anchor: head + 1 },\n            scrollIntoView: true,",
+      "tokens": 0,
+      "firstFile": {
+        "name": "src/components/ResultTabs.tsx",
+        "start": 90,
+        "end": 97,
+        "startLoc": {
+          "line": 90,
+          "column": 9,
+          "position": 1217
+        },
+        "endLoc": {
+          "line": 97,
+          "column": 2,
+          "position": 1310
+        }
+      },
+      "secondFile": {
+        "name": "src/components/SqlEditor.tsx",
+        "start": 209,
+        "end": 217,
+        "startLoc": {
+          "line": 209,
+          "column": 13,
+          "position": 1992
+        },
+        "endLoc": {
+          "line": 217,
+          "column": 2,
+          "position": 2087
         }
       }
     },
@@ -1080,68 +1332,68 @@
       "tokens": 0,
       "firstFile": {
         "name": "src/components/FieldContextMenu.tsx",
-        "start": 36,
-        "end": 48,
+        "start": 23,
+        "end": 35,
         "startLoc": {
-          "line": 36,
+          "line": 23,
           "column": 8,
-          "position": 314
+          "position": 138
         },
         "endLoc": {
-          "line": 48,
+          "line": 35,
           "column": 6,
-          "position": 408
+          "position": 232
         }
       },
       "secondFile": {
         "name": "src/components/TableContextMenu.tsx",
-        "start": 54,
-        "end": 66,
+        "start": 42,
+        "end": 54,
         "startLoc": {
-          "line": 54,
+          "line": 42,
           "column": 8,
-          "position": 471
+          "position": 304
         },
         "endLoc": {
-          "line": 66,
+          "line": 54,
           "column": 6,
-          "position": 565
+          "position": 398
         }
       }
     },
     {
       "format": "tsx",
-      "lines": 18,
-      "fragment": "}: Props) {\n  const ref = useRef<HTMLDivElement>(null)\n  const [pos, setPos] = useState({ x, y })\n\n  // 首次渲染后按实际尺寸校正位置，避免溢出屏幕边缘\n  useEffect(() => {\n    const el = ref.current\n    if (!el) return\n    const rect = el.getBoundingClientRect()\n    const vw = window.innerWidth\n    const vh = window.innerHeight\n    setPos({\n      x: Math.max(4, Math.min(x, vw - rect.width - 8)),\n      y: Math.max(4, Math.min(y, vh - rect.height - 8))\n    })\n  }, [x, y])\n\n  return",
+      "lines": 7,
+      "fragment": "\"\n        >\n          <svg width=\"13\" height=\"13\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" strokeWidth=\"1.4\" strokeLinecap=\"round\" strokeLinejoin=\"round\">\n            <rect x=\"5.5\" y=\"5.5\" width=\"8\" height=\"8\" rx=\"1.5\" />\n            <path d=\"M10.5 3.5v-1a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 2.5v5A1.5 1.5 0 0 0 4 9h1\" />\n          </svg>\n          复制字段名",
       "tokens": 0,
       "firstFile": {
         "name": "src/components/FieldContextMenu.tsx",
-        "start": 15,
-        "end": 32,
+        "start": 44,
+        "end": 50,
         "startLoc": {
-          "line": 15,
-          "column": 2,
-          "position": 90
+          "line": 44,
+          "column": 10,
+          "position": 284
         },
         "endLoc": {
-          "line": 32,
-          "column": 7,
-          "position": 295
+          "line": 50,
+          "column": 6,
+          "position": 395
         }
       },
       "secondFile": {
         "name": "src/components/TableContextMenu.tsx",
-        "start": 27,
-        "end": 44,
+        "start": 74,
+        "end": 62,
         "startLoc": {
-          "line": 27,
-          "column": 2,
-          "position": 191
+          "line": 74,
+          "column": 25,
+          "position": 718
         },
         "endLoc": {
-          "line": 44,
-          "column": 6,
-          "position": 396
+          "line": 62,
+          "column": 5,
+          "position": 555
         }
       }
     },
@@ -1183,37 +1435,73 @@
     },
     {
       "format": "typescript",
-      "lines": 14,
-      "fragment": ": {\n        steps: AgentStep[]\n        answer: string\n        lastSql: string | null\n        data: any\n        usage?: { prompt: number; completion: number; total: number } | null\n        finishedAt?: number | null\n        request?: string | null\n        cacheHits?: number\n        totalCalls?: number\n        success?: boolean\n        query?: QuerySnapshot | null\n      }\n    )",
+      "lines": 5,
+      "fragment": ",\n    'USE', 'SHOW', 'DESCRIBE', 'DESC', 'EXPLAIN', 'WITH', 'REPLACE', 'RENAME', 'SET',\n    'CALL', 'BEGIN', 'COMMIT', 'ROLLBACK', 'GRANT', 'REVOKE', 'LOCK', 'UNLOCK',\n    'LOAD', 'OPTIMIZE', 'ANALYZE', 'REPAIR', 'CHECK', 'FLUSH', 'START', 'SAVEPOINT',\n    'RELEASE', 'PREPARE', 'EXECUTE', 'DEALLOCATE', 'MERGE',",
       "tokens": 0,
       "firstFile": {
-        "name": "src/api.ts",
-        "start": 203,
-        "end": 216,
+        "name": "src/completionKeywords.ts",
+        "start": 19,
+        "end": 23,
         "startLoc": {
-          "line": 203,
+          "line": 19,
           "column": 11,
-          "position": 2191
+          "position": 224
         },
         "endLoc": {
-          "line": 216,
+          "line": 23,
           "column": 2,
-          "position": 2313
+          "position": 318
         }
       },
       "secondFile": {
-        "name": "src/api.ts",
-        "start": 186,
-        "end": 198,
+        "name": "src/util.ts",
+        "start": 10,
+        "end": 41,
         "startLoc": {
-          "line": 186,
-          "column": 2,
-          "position": 2040
+          "line": 10,
+          "column": 11,
+          "position": 44
         },
         "endLoc": {
-          "line": 198,
+          "line": 41,
           "column": 2,
-          "position": 2161
+          "position": 165
+        }
+      }
+    },
+    {
+      "format": "javascript",
+      "lines": 32,
+      "fragment": "}\n              />\n              <span className=\"brand-name\">Cylinx</span>\n            </div>\n            <div className=\"header-right\">\n              <ThemeSwitch />\n              <WindowControls />\n            </div>\n          </>\n        ) : (\n          <div className=\"header-right\">\n            <ThemeSwitch />\n            <div className=\"brand brand-right\">\n              <span className=\"brand-name\">Cylinx</span>\n              <img\n                className=\"brand-img\"\n                src={BRAND_ICON}\n                alt=\"Cylinx\"\n                draggable={false}\n                onError={(e) => {\n                  const img = e.currentTarget\n                  if (img.dataset.fallback) return\n                  img.dataset.fallback = '1'\n                  img.src = BRAND_ICON_FALLBACK\n                }}\n              />\n            </div>\n          </div>\n        )}\n      </header>\n\n      <div className={'body'",
+      "tokens": 0,
+      "firstFile": {
+        "name": "src/App.tsx",
+        "start": 122,
+        "end": 153,
+        "startLoc": {
+          "line": 122,
+          "column": 2,
+          "position": 1174
+        },
+        "endLoc": {
+          "line": 153,
+          "column": 7,
+          "position": 1384
+        }
+      },
+      "secondFile": {
+        "name": "src/App.tsx",
+        "start": 111,
+        "end": 138,
+        "startLoc": {
+          "line": 111,
+          "column": 20,
+          "position": 1099
+        },
+        "endLoc": {
+          "line": 138,
+          "column": 11,
+          "position": 1294
         }
       }
     }

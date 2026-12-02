@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useStore } from '../store'
+import { TabContextMenu } from './TabContextMenu'
 
 /** 标签栏里的文件夹图标（参考截图：图标 + 文字 + 右侧关闭按钮） */
 function FolderIcon() {
@@ -103,46 +104,15 @@ export function WorkspaceTabs({ children }: { children: ReactNode }) {
         ) : null}
       </div>
 
+      {/* 会话标签：右键菜单批量关闭（关闭其它 / 关闭右侧所有 / 关闭左侧所有 / 关闭所有，公共 TabContextMenu），closeWorkspaceTabs 逐项传给 onCloseTabs */}
       {ctxTab && (
-        <>
-          <div className="ctx-overlay" onClick={closeTabMenu} onContextMenu={(e) => { e.preventDefault(); closeTabMenu() }} />
-          <div className="ctx-menu" style={{ left: ctxTab.x, top: ctxTab.y }} onClick={(e) => e.stopPropagation()}>
-            <div className="ctx-title">关闭标签</div>
-            {(() => {
-              const idx = tabs.findIndex((t) => t.id === ctxTab!.id)
-              const ids = tabs.map((t) => t.id)
-              const other = ids.filter((id) => id !== ctxTab!.id)
-              const left = idx > 0 ? ids.slice(0, idx) : []
-              const right = idx >= 0 && idx < tabs.length - 1 ? ids.slice(idx + 1) : []
-              return (
-                <>
-                  <div
-                    className={'ctx-item' + (other.length === 0 ? ' disabled' : '')}
-                    onClick={() => { if (other.length === 0) return; void closeTabs(other); closeTabMenu() }}
-                  >
-                    关闭其它（{other.length}）
-                  </div>
-                  <div
-                    className={'ctx-item' + (right.length === 0 ? ' disabled' : '')}
-                    onClick={() => { if (right.length === 0) return; void closeTabs(right); closeTabMenu() }}
-                  >
-                    关闭右侧所有（{right.length}）
-                  </div>
-                  <div
-                    className={'ctx-item' + (left.length === 0 ? ' disabled' : '')}
-                    onClick={() => { if (left.length === 0) return; void closeTabs(left); closeTabMenu() }}
-                  >
-                    关闭左侧所有（{left.length}）
-                  </div>
-                  <div className="ctx-sep" />
-                  <div className="ctx-item danger" onClick={() => { void closeTabs(ids); closeTabMenu() }}>
-                    关闭所有（{tabs.length}）
-                  </div>
-                </>
-              )
-            })()}
-          </div>
-        </>
+        <TabContextMenu
+          tabs={tabs}
+          ctxTab={ctxTab}
+          title="关闭标签"
+          onClose={closeTabMenu}
+          onCloseTabs={(ids) => { void closeTabs(ids) }}
+        />
       )}
       {/* key 随标签变化：切换时重建面板，顺带清空输入草稿等局部状态 */}
       <div className="workspace-tabs-body" key={activeId}>{children}</div>

@@ -827,7 +827,7 @@
       ],
       "fixAvailable": {
         "name": "electron",
-        "version": "45.5.0",
+        "version": "45.6.0",
         "isSemVerMajor": true
       }
     },
@@ -946,7 +946,7 @@
       ],
       "fixAvailable": {
         "name": "electron",
-        "version": "45.5.0",
+        "version": "45.6.0",
         "isSemVerMajor": true
       }
     },

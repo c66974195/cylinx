@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { type MouseEvent } from 'react'
+import { useMenuPosition } from './useMenuPosition'
 
 /** 表右键菜单动作（均显式携带目标表名，避免依赖会被菜单关闭清空的上下文状态） */
 export interface TableMenuAction {
@@ -25,21 +26,8 @@ interface Props {
  * 仅在 SQL 类数据库下由 Sidebar 调用。
  */
 export function TableContextMenu({ table, x, y, onClose, action }: Props) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState({ x, y })
-
-  // 首次渲染后按实际尺寸校正位置，避免溢出屏幕边缘
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const rect = el.getBoundingClientRect()
-    const vw = window.innerWidth
-    const vh = window.innerHeight
-    setPos({
-      x: Math.max(4, Math.min(x, vw - rect.width - 8)),
-      y: Math.max(4, Math.min(y, vh - rect.height - 8))
-    })
-  }, [x, y])
+  // 首次渲染后按实际尺寸校正位置，避免溢出屏幕边缘（公共 hook）
+  const { ref, pos } = useMenuPosition(x, y)
 
   const run = (fn: (t: string) => void) => () => {
     const t = table

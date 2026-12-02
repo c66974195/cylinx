@@ -17,6 +17,36 @@ import type {
   SortSpec
 } from './types'
 
+/** 写操作确认结果：approveWrite / approveTableBatch 共用返回结构 */
+export interface AiWriteResult {
+  result: QueryResult
+  /** 用户确认后实际执行的 SQL（结果汇总里展示） */
+  executedSqls?: string[]
+  answer: string
+  /** 续写阶段模型又提议的写操作，需再次由用户确认 */
+  pendingAction?: PendingAction
+  data?: { columns: string[]; rows: any[] }
+  usage?: { prompt: number; completion: number; total: number } | null
+  finishedAt?: number
+  cacheHits?: number
+  totalCalls?: number
+}
+
+/** AI 会话持久化结构：loadHistory 返回与 saveHistory 入参共用，避免两处字段漂移 */
+export interface AiTranscript {
+  steps: AgentStep[]
+  answer: string
+  lastSql: string | null
+  data: any
+  usage?: { prompt: number; completion: number; total: number } | null
+  finishedAt?: number | null
+  request?: string | null
+  cacheHits?: number
+  totalCalls?: number
+  success?: boolean
+  query?: QuerySnapshot | null
+}
+
 export interface Api {
   db: {
     listConnections: () => Promise<{ ok: boolean; data?: ConnectionProfile[]; error?: string }>
@@ -122,23 +152,7 @@ export interface Api {
       contextWindow?: number,
       /** 多条方案逐条确认：每条是否执行 */
       decisions?: Array<{ toolCallId: string; run: boolean; sql: string }>
-    ) => Promise<{
-      ok: boolean
-      data?: {
-        result: QueryResult
-        /** 用户确认后实际执行的 SQL（结果汇总里展示） */
-        executedSqls?: string[]
-        answer: string
-        /** 续写阶段模型又提议的写操作，需再次由用户确认 */
-        pendingAction?: PendingAction
-        data?: { columns: string[]; rows: any[] }
-        usage?: { prompt: number; completion: number; total: number } | null
-        finishedAt?: number
-        cacheHits?: number
-        totalCalls?: number
-      }
-      error?: string
-    }>
+    ) => Promise<{ ok: boolean; data?: AiWriteResult; error?: string }>
     explainError: (
       connId: string,
       sql: string,
@@ -162,57 +176,19 @@ export interface Api {
       tables: string[],
       dbType?: DbType,
       contextWindow?: number
-    ) => Promise<{
-      ok: boolean
-      data?: {
-        result: QueryResult
-        executedSqls?: string[]
-        answer: string
-        pendingAction?: PendingAction
-        data?: { columns: string[]; rows: any[] }
-        usage?: { prompt: number; completion: number; total: number } | null
-        finishedAt?: number
-        cacheHits?: number
-        totalCalls?: number
-      }
-      error?: string
-    }>
+    ) => Promise<{ ok: boolean; data?: AiWriteResult; error?: string }>
     /** 停止该连接当前正在执行的 AI 任务 / 写操作确认执行 */
     cancel: (connId: string) => Promise<{ ok: boolean; data?: boolean; error?: string }>
     loadHistory: (
       connId: string
     ) => Promise<{
       ok: boolean
-      data?: {
-        steps: AgentStep[]
-        answer: string
-        lastSql: string | null
-        data: any
-        usage?: { prompt: number; completion: number; total: number } | null
-        finishedAt?: number | null
-        request?: string | null
-        cacheHits?: number
-        totalCalls?: number
-        success?: boolean
-        query?: QuerySnapshot | null
-      } | null
+      data?: AiTranscript | null
       error?: string
     }>
     saveHistory: (
       connId: string,
-      transcript: {
-        steps: AgentStep[]
-        answer: string
-        lastSql: string | null
-        data: any
-        usage?: { prompt: number; completion: number; total: number } | null
-        finishedAt?: number | null
-        request?: string | null
-        cacheHits?: number
-        totalCalls?: number
-        success?: boolean
-        query?: QuerySnapshot | null
-      }
+      transcript: AiTranscript
     ) => Promise<{ ok: boolean; error?: string }>
     saveModels: (list: ModelList) => Promise<{ ok: boolean; error?: string }>
     /** 刷新「Our Free Model」目录（只重建该目录，主进程直连上游） */

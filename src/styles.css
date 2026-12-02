@@ -536,6 +536,88 @@ html[data-theme='light'] .theme-seg.active {
   background: linear-gradient(135deg, #4b91f8, #2f6df0);
   color: #fff;
 }
+/* 任务执行中的「运行中」按钮：保持满透明度，避免 disabled 样式看成不可用 */
+.btn.primary.is-running:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+/* SQL 错误分析中的「执行中」按钮：灰色不可点；输入框有新内容时变可点，点击入队 */
+.btn.primary.is-queuable {
+  background: #64748b;
+  border-color: #64748b;
+  color: #e2e8f0;
+  box-shadow: none;
+}
+.btn.primary.is-queuable:hover {
+  background: #64748b;
+  color: #e2e8f0;
+}
+.btn.primary.is-queuable:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* 待执行任务队列 */
+.ai-task-queue {
+  margin: 0 12px 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg3);
+  padding: 6px 8px;
+  max-height: 140px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+.ai-task-queue-title {
+  color: var(--muted);
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+.ai-task-queue-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  font-size: 12px;
+}
+.ai-task-queue-index {
+  color: var(--muted);
+  min-width: 16px;
+  text-align: center;
+}
+.ai-task-queue-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+.ai-task-queue-edit {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg2);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 12px;
+  padding: 2px 6px;
+}
+.ai-task-queue-btn {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+.ai-task-queue-btn:hover {
+  color: var(--accent);
+}
+.ai-task-queue-btn.danger:hover {
+  color: #ef4444;
+}
 .btn.ai {
   background: linear-gradient(135deg, #7c3aed, #2563eb);
   border: none;

@@ -6,6 +6,7 @@ import { TABLE_BATCH_LABEL } from '../../electron/tableBatchSql'
 import { resolveModelIconCandidates, DB_TYPE_INFO, FREE_MODEL_BASE_URL, FREE_MODEL_GROUP, WORKBUDDY_GROUP, isWorkbuddyBaseUrl } from '../types'
 import { PromptInput } from './SqlEditor'
 import { ContextUsageRing } from './ContextUsageRing'
+import { TaskQueue } from './TaskQueue'
 import { Splitter } from './Splitter'
 import { Markdown } from './Markdown'
 import { groupSteps, shortLabel, isDoneOnly, cacheHitPct } from '../agentSteps'
@@ -356,6 +357,12 @@ export function AiPanel({ inputRef }: { inputRef: RefObject<HTMLTextAreaElement>
   const removeAttachment = (index: number) => setAttachments((prev) => prev.filter((_, i) => i !== index))
   const submitCommand = useStore((s) => s.submitCommand)
   const running = useStore((s) => s.aiRunning)
+  const analyzingError = useStore((s) => s.aiAnalyzingError)
+  const taskQueue = useStore((s) => s.aiTaskQueue)
+  const enqueueAiTask = useStore((s) => s.enqueueAiTask)
+  const cancelQueuedAiTask = useStore((s) => s.cancelQueuedAiTask)
+  const editQueuedAiTask = useStore((s) => s.editQueuedAiTask)
+  const insertQueuedAiTask = useStore((s) => s.insertQueuedAiTask)
   const steps = useStore((s) => s.aiSteps)
   const answer = useStore((s) => s.aiAnswer)
   const aiConfirmedSqls = useStore((s) => s.aiConfirmedSqls)
@@ -758,7 +765,14 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
 
   const submit = () => {
     const t = text.trim()
-    if ((!t && attachments.length === 0) || running) return
+    if (!t && attachments.length === 0) return
+    // 任务执行中/错误分析中：新输入进入待执行队列，当前任务结束后自动依次执行
+    if (running || analyzingError) {
+      enqueueAiTask(t, attachments)
+      setText('')
+      setAttachments([])
+      return
+    }
     pushPromptHistory(t)
     submitCommand(t, attachments)
     setText('')
@@ -1049,6 +1063,14 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
           </div>
         )}
       </div>
+
+      {/* 待执行任务队列：任务执行期间新提交的输入在此等待，可取消/编辑/插入对话 */}
+      <TaskQueue
+        tasks={taskQueue}
+        onCancel={cancelQueuedAiTask}
+        onEdit={editQueuedAiTask}
+        onInsert={insertQueuedAiTask}
+      />
 
       {/* 上下边界：向上拖动扩大输入区，向下拖动缩小 */}
       <Splitter
@@ -1429,14 +1451,30 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
             </div>
             <ContextUsageRing />
           </div>
-            {!running && active && (text.trim() || attachments.length > 0) ? (
-              <button
-                className="btn primary"
-                onClick={submit}
-              >
-                运行
-              </button>
-            ) : null}
+            {/* 执行按钮始终可见：
+                - 空闲：蓝色「执行」；
+                - AI 任务运行/错误分析：灰色「运行中/执行中」，有输入时可点击入队（不打断当前任务）；
+                - 纯运行中暂无队列语义：保持禁用（停止按钮单独提供）。 */}
+            <button
+              className={'btn primary' + (analyzingError ? ' is-queuable' : '') + (running ? ' is-running' : '')}
+              onClick={submit}
+              disabled={
+                !active ||
+                (running && !analyzingError) ||
+                (!text.trim() && attachments.length === 0)
+              }
+              title={
+                analyzingError
+                  ? 'AI 正在分析错误原因；输入内容后点击可加入待执行队列'
+                  : running
+                    ? '任务正在执行中'
+                    : active
+                      ? '执行当前输入'
+                      : '请先连接数据库'
+              }
+            >
+              {analyzingError ? '执行中' : running ? '运行中' : '执行'}
+            </button>
             {running && (
               <button className="btn danger" onClick={stopExecution} title="停止当前正在执行的任务">
                 停止

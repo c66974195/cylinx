@@ -367,6 +367,13 @@ export interface EditableState {
   unsupported: string | null
 }
 
+/** 任务执行期间新提交、等待自动执行的任务（DSH inbox 风格：可取消/编辑/插入对话） */
+export interface QueuedAiTask {
+  id: string
+  text: string
+  attachments: Attachment[]
+}
+
 interface State {
   // 连接
   connections: ConnectionProfile[]
@@ -458,6 +465,10 @@ interface State {
   historyVersion: number
   /** AI 错误分析（含建议 SQL，可“立即执行”） */
   aiErrorAnalysis: AiErrorAnalysis | null
+  /** AI 正在分析 SQL 错误：执行按钮据此显示「执行中」 */
+  aiAnalyzingError: boolean
+  /** 任务执行期间新提交的待执行任务（当前任务结束后自动依次执行） */
+  aiTaskQueue: QueuedAiTask[]
   // UI
   showConnModal: boolean
   showModelModal: boolean
@@ -523,6 +534,13 @@ interface State {
   ) => Promise<{ ok: boolean; saved?: boolean; path?: string; rowCount?: number; error?: string }>
   setEditorValue: (v: string) => void
   submitCommand: (text: string, attachments?: Attachment[]) => Promise<void>
+  /** 在途任务结束后依次自动执行队列任务（内部方法，由各任务 finally 调用） */
+  drainAiTaskQueue: () => Promise<void>
+  /** 执行中提交的新任务入队；取消=移除、编辑=原地替换、插入=写入对话流供手动执行 */
+  enqueueAiTask: (text: string, attachments?: Attachment[]) => void
+  cancelQueuedAiTask: (id: string) => void
+  editQueuedAiTask: (id: string, text: string) => void
+  insertQueuedAiTask: (id: string) => void
   executeSql: (sql: string, runId?: string, opts?: { tabId?: string }) => Promise<string | null>
   /** 执行 AI 错误分析给出的建议 SQL（“立即执行”按钮） */
   executeAnalyzedSql: () => Promise<void>
@@ -822,6 +840,8 @@ export const useStore = create<State>((set, get) => ({
   aiTotalCalls: 0,
   historyVersion: 0,
   aiErrorAnalysis: null,
+  aiAnalyzingError: false,
+  aiTaskQueue: [],
   showConnModal: false,
   showModelModal: false,
   knownGroups: [],
@@ -1156,6 +1176,11 @@ export const useStore = create<State>((set, get) => ({
     const t = text.trim()
     // 有附件时即使正文为空也允许提交（如图文提问）；完全空且无附件才拦截
     if (!t && attachments.length === 0) return
+    // 当前任务/错误分析尚未结束时提交的新输入 → 进入待执行队列，不打断当前任务
+    if (get().aiRunning || get().aiAnalyzingError) {
+      get().enqueueAiTask(t, attachments)
+      return
+    }
     // 带附件一律交给 AI Agent（图片/文件需要多模态模型处理，不能当 SQL 直接执行）
     // 无附件时：Redis / MongoDB 等命令型数据库仅纯 JSON 的 Mongo 只读查询可直接执行
     const sqlLike = attachments.length === 0 && looksLikeDirectCommand(conn, t)
@@ -1208,6 +1233,51 @@ export const useStore = create<State>((set, get) => ({
       }
       await get().runAgentTask(effectiveRequest, runId, attachments)
     }
+    await get().drainAiTaskQueue()
+  },
+
+  /**
+   * 待执行队列：
+   * - 入队：当前任务/错误分析期间的新输入，当前任务结束后自动依次执行；
+   * - 取消：从队列移除，不再执行；
+   * - 编辑：原地替换文本，id 不变（等价 DSH inbox.replace，保留身份）；
+   * - 插入：从队列取出并作为用户气泡插入对话流，供用户编辑后手动执行（等价 DSH next-step 插入）。
+   */
+  enqueueAiTask(text, attachments = []) {
+    const task: QueuedAiTask = {
+      id: newRunId(),
+      text,
+      attachments: [...attachments]
+    }
+    set((s) => ({ aiTaskQueue: [...s.aiTaskQueue, task] }))
+  },
+  cancelQueuedAiTask(id) {
+    set((s) => ({ aiTaskQueue: s.aiTaskQueue.filter((t) => t.id !== id) }))
+  },
+  editQueuedAiTask(id, text) {
+    set((s) => ({
+      aiTaskQueue: s.aiTaskQueue.map((t) => (t.id === id ? { ...t, text } : t))
+    }))
+  },
+  insertQueuedAiTask(id) {
+    const task = get().aiTaskQueue.find((t) => t.id === id)
+    if (!task) return
+    const bubbleText = task.attachments.length > 0
+      ? (task.text ? `${task.text}\n📎 ${task.attachments.length} 个附件` : `📎 ${task.attachments.length} 个附件`)
+      : task.text
+    set((s) => ({
+      aiSteps: [...s.aiSteps, { type: 'user', text: bubbleText, runId: task.id }],
+      aiTaskQueue: s.aiTaskQueue.filter((t) => t.id !== id)
+    }))
+    void get().persistAi()
+  },
+  /** 在途任务结束后自动执行下一条队列任务；被执行的任务结束时其 finally 会再次调用本方法形成链式推进 */
+  async drainAiTaskQueue() {
+    if (get().aiRunning || get().aiAnalyzingError || get().aiPending) return
+    const next = get().aiTaskQueue[0]
+    if (!next) return
+    set((s) => ({ aiTaskQueue: s.aiTaskQueue.filter((t) => t.id !== next.id) }))
+    await get().submitCommand(next.text, next.attachments)
   },
 
   /**
@@ -1334,6 +1404,8 @@ export const useStore = create<State>((set, get) => ({
       push({ type: 'warn', text: 'SQL 执行失败：' + errMsg })
       // 出错时才调用大模型分析（仅分析错误，不分析正常过程/结果）
       if (hasAiKey(get().aiConfig, get().models)) {
+        // AI 错误分析期间置位：执行按钮显示「执行中」，避免用户重复发起任务
+        set({ aiAnalyzingError: true })
         push({ type: 'info', text: '正在调用 AI 分析错误原因…' })
         try {
           const a = await api.ai.explainError(conn.id, t, errMsg, get().aiConfig, normalizeDbType(conn.type))
@@ -1352,11 +1424,14 @@ export const useStore = create<State>((set, get) => ({
         } catch (e2: any) {
           if (executionStopped) return tabId
           push({ type: 'warn', text: 'AI 分析失败：' + (e2?.message ?? String(e2)) })
+        } finally {
+          set({ aiAnalyzingError: false })
         }
       } else {
         push({ type: 'info', text: '（未配置大模型，无法自动分析；可在「配置模型」中添加）' })
       }
     } finally {
+      set({ aiAnalyzingError: false })
       get().patchResultTab(tabId, { running: false })
       if (executionStopped && !stoppedNotified.has(t)) {
         stoppedNotified.add(t)
@@ -1364,6 +1439,7 @@ export const useStore = create<State>((set, get) => ({
       }
       set({ chatScrollLocked: false })
       await get().persistAi()
+      await get().drainAiTaskQueue()
     }
     return tabId
   },
@@ -2048,6 +2124,7 @@ export const useStore = create<State>((set, get) => ({
       }
       set({ aiRunning: false })
       await get().persistAi()
+      await get().drainAiTaskQueue()
     }
   },
 
@@ -2210,6 +2287,7 @@ export const useStore = create<State>((set, get) => ({
       set({ aiRunning: false })
       if (canRefresh) await get().refreshResult()
       await get().persistAi()
+      await get().drainAiTaskQueue()
     }
   },
 
@@ -2272,6 +2350,7 @@ export const useStore = create<State>((set, get) => ({
       set({ aiRunning: false })
       if (canRefresh) await get().refreshResult()
       await get().persistAi()
+      await get().drainAiTaskQueue()
     }
   },
 
@@ -2333,6 +2412,7 @@ export const useStore = create<State>((set, get) => ({
       set({ aiRunning: false })
       if (canRefresh) await get().refreshResult()
       await get().persistAi()
+      await get().drainAiTaskQueue()
     }
   },
 
