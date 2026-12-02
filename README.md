@@ -24,71 +24,71 @@
 
 | AI 对话与写操作二次确认 | SQL 报错自愈（智能纠错） |
 | :---: | :---: |
-| ![AI 对话与写操作二次确认](MacApp/docs/images/write.png) | ![SQL 报错自愈](MacApp/docs/images/error.png) |
+| ![AI 对话与写操作二次确认](CylinxApp/docs/images/write.png) | ![SQL 报错自愈](CylinxApp/docs/images/error.png) |
 
 | 附件多模态对话 | AI 任务完成结论 |
 | :---: | :---: |
-| ![附件多模态对话](MacApp/docs/images/attachments.png) | ![AI 任务完成结论](MacApp/docs/images/complete.png) |
+| ![附件多模态对话](CylinxApp/docs/images/attachments.png) | ![AI 任务完成结论](CylinxApp/docs/images/complete.png) |
 
-> 更多截图（主界面总览、表结构编辑、结果转存 SQL、亮色主题等）见 `MacApp/docs/images/` 与 `WinApp/docs/images/`。
+> 更多截图（主界面总览、表结构编辑、结果转存 SQL、亮色主题等）见 `CylinxApp/docs/images/`。
 
 ## 项目结构
 
-两个独立的 Electron 工程共用同一套业务代码：
+**单一工程 `CylinxApp/`**，通过平台条件分支同时支持 macOS 与 Windows：
 
 | 目录 | 说明 |
 | --- | --- |
-| `MacApp/` | macOS 版工程，产物为双架构 dmg（arm64 / x64） |
-| `WinApp/` | Windows 版工程，产物为 NSIS 安装包（`Cylinx-0.1.0-win-x64-Setup.exe`） |
+| `CylinxApp/` | **唯一源码工程**，一次修改、双端共用 |
 | `.workbuddy/` | 项目长期约定与开发日志 |
 
-每个工程内部：
+> 旧的 `MacApp/`、`WinApp/` 工程已在验收通过后清理；合并前的完整代码仍可通过 git tag `pre-merge-backup`（commit `4a2ddf9`）随时回滚。
+
+工程内部：
 
 | 路径 | 说明 |
 | --- | --- |
 | `src/` | React 渲染层（App / 组件 / Zustand store） |
 | `electron/` | 主进程、IPC、数据库驱动、AI Agent、SQL 诊断、配置与缓存 |
-| `scripts/` | 打包 / 分发脚本 |
-| `release/` | 最终安装包与用户文档 |
+| `scripts/` | Mac / Win 打包分发脚本、Windows 图标与渲染校验脚本 |
+| `docs/` | 两版使用说明（Markdown + docx） |
+| `release/` | 最终安装包与用户文档（两端产物统一输出） |
 
-> 两版共用 `src/` 业务代码与大部分 `electron/` 纯逻辑；平台差异（窗口控制、oracledb 懒加载、崩溃处理等）只出现在 `main.ts` / `ipc.ts` / `preload.ts` / `App.tsx` 等少数文件，需分别修改。
+> 平台差异已收敛为运行期条件分支：`main.ts` 用 `process.platform` 控制 GPU 开关与窗口，`preload.ts` 无条件暴露 `platform` / `win.*`，`ipc.ts` 无条件注册窗口控制 handler，`src/App.tsx` 用 `window.api.app.platform` 决定是否渲染窗口按钮。`crashHandler.ts` 全平台启用。
 
 ## 快速开始
 
-进入任一平台工程（以 macOS 为例）：
-
 ```bash
-cd MacApp
+cd CylinxApp
 npm install
 npm run dev      # 启动开发模式
-npm test         # agent + 逻辑测试
+npm test         # agent + 逻辑测试（597/0）
 npx tsc --noEmit # 类型检查
 ```
 
-Windows 版类似：`cd WinApp && npm install && npm run dev`。
-
-生产构建与打包：
+生产构建与打包（均在 `CylinxApp/` 下执行，产物统一在 `CylinxApp/release/`）：
 
 ```bash
-# macOS：产物在 MacApp/release/（双架构 dmg）
-cd MacApp && bash scripts/distribute.sh
+# macOS：双架构 dmg（arm64 / x64），脚本末尾自动启动冒烟
+npm run distribute:mac
 
-# Windows：产物在 WinApp/release/（Setup.exe）
-cd WinApp && bash scripts/build-win.sh
+# Windows（可在 macOS 交叉打包）：NSIS Setup.exe + 渲染层校验
+npm run distribute:win
 ```
 
 ## 技术栈
 
 - 桌面：Electron 33
 - 渲染：React 18 + Vite + TypeScript + Zustand + CodeMirror
-- 数据库：mysql2 / pg / mssql / oracledb（Windows 懒加载）/ ioredis / mongodb
+- 数据库：mysql2 / pg / mssql / oracledb / ioredis / mongodb
 - AI：OpenAI 兼容 `/chat/completions`（function calling，SSE 流式），兼容 GPT / DeepSeek / 通义千问 / Ollama / WorkBuddy 等
 - 其它：xlsx（Excel 导出）、aes-256-gcm（密码加密）、localStorage + userData 文件持久化
 
 ## 文档
 
-- macOS 使用说明：`MacApp/docs/使用说明.md`（安装包内附 `使用说明-Mac版.docx`）
-- Windows 使用说明：`WinApp/docs/使用说明.md`（安装包内附 `使用说明-Win版.docx`）
+两版使用说明均保存在 `CylinxApp/docs/`：
+
+- macOS：`使用说明-Mac版.md`（安装包内附 `使用说明-Mac版.docx`）
+- Windows：`使用说明-Win版.md`（安装包内附 `使用说明-Win版.docx`）
 
 ## 版权与许可
 

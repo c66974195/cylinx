@@ -1,7 +1,0 @@
-node_modules/
-dist/
-dist-electron/
-release/
-.data/
-.DS_Store
-*.log

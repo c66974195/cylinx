@@ -19,19 +19,18 @@
 
 ## 开发约定
 
-本项目包含 macOS 与 Windows 两个独立 Electron 工程（`MacApp/`、`WinApp/`），大部分业务代码共用，但有若干平台差异文件。
+本项目是**单一 Electron 工程 `CylinxApp/`**，通过平台条件分支同时支持 macOS 与 Windows（2026-12-02 合并完成）。
 
-- **双端同步**：任何功能或修复，Mac 与 Win 两端都要同步落地。
-- **平台差异文件必须分别修改，禁止整文件互相复制**：`electron/ipc.ts`、`electron/preload.ts`、`electron/db.ts`、`src/App.tsx`、`electron/logicTest.ts` 等。其余共用文件（`src/`、`types.ts`、`store.ts`、`api.ts`、纯逻辑模块等）可复制。
-- **测试命令**（测试须串行运行，不要并发）：
+- **一次修改双端共用**：无需在 Mac/Win 两端分别落地同一改动。
+- **平台差异用运行时分支处理**：`main.ts` 用 `process.platform`，`preload.ts` 无条件暴露 `platform` / `win.*`，`ipc.ts` 无条件注册窗口 control handler，`src/App.tsx` 用 `window.api.app.platform` 决定是否渲染窗口按钮。
+- **测试命令**：
   ```bash
-  cd MacApp && npm test && npx tsc --noEmit
-  cd WinApp && npm test && npx tsc --noEmit
+  cd CylinxApp && npm test && npx tsc --noEmit
   ```
-- **打包**：改动完成后请打包验证。
+- **打包**：改动完成后请打包验证（产物统一在 `CylinxApp/release/`）。
   ```bash
-  cd MacApp && env -u ELECTRON_RUN_AS_NODE bash scripts/distribute.sh
-  cd WinApp && bash scripts/build-win.sh
+  cd CylinxApp && npm run distribute:mac
+  cd CylinxApp && npm run distribute:win
   ```
 - UI 文案使用中文；改动尽量最小化，不要动无关文件。
 
