@@ -1,6 +1,7 @@
 name: Mirror to Gitee
 
 on:
+  workflow_dispatch:
   push:
     branches: ['**']
   create:
