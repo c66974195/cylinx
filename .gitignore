@@ -1,6 +1,8 @@
 # ============================================================
 # Cylinx · 根目录 .gitignore
-# 只提交源码、配置、文档源文件与打包资源（图标等）
+# 只提交源码、构建/打包必需资源与文档源文件：
+# 保证 clone 后 npm install && npm run build && 打包可用。
+# 编译产物、安装包、运行时数据、工具缓存一律不入库。
 # ============================================================
 
 # ---------- 系统 / 编辑器文件 ----------
@@ -14,18 +16,21 @@ ehthumbs.db
 *.swp
 *~
 .idea
+.vscode/
 
 # ---------- 依赖 ----------
 node_modules/
 
-# ---------- 构建产物 ----------
+# ---------- 编译 / 构建产物 ----------
 dist/
 dist-electron/
 out/
 build-cache/
+.vite/
 *.tsbuildinfo
+*.map
 
-# 旧版 / 散落的构建产物（历史遗留在工程根目录）
+# 旧版 / 散落在工程根目录的构建产物（历史遗留）
 main.js
 index-*.css
 index-*.js
@@ -36,14 +41,26 @@ release/
 *.exe
 *.blockmap
 *.app/
+*.msi
+*.apk
+*.ipa
+builder-debug.yml
 
 # ---------- 测试 / 运行时数据 ----------
 .data/
 coverage/
+.nyc_output/
 *.log
 npm-debug.log*
 yarn-debug.log*
-yarn-error.log*
+pnpm-debug.log*
+
+# ---------- 临时 / 备份 / 缓存文件 ----------
+*.tmp
+*.temp
+*.bak
+*.orig
+*.cache
 
 # ---------- 文档生成中间产物 ----------
 output/
@@ -51,7 +68,13 @@ output/
 # ---------- 环境变量 / 密钥 ----------
 .env
 .env.*
-!.env.example
+!/.env.example
+
+# ---------- 本地一次性效果图 / 草稿（非代码，不入库） ----------
+/*-preview.html
+/*-preview.png
+/draft*
+/scratch*
 
 # ---------- DeepSeek Harness / AI 工具产生的非代码文件 ----------
 .workbuddy/
