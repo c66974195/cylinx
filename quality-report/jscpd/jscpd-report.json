@@ -1,0 +1,1221 @@
+{
+  "statistics": {
+    "detectionDate": "2026-12-02T05:30:31.556Z",
+    "formats": {
+      "typescript": {
+        "sources": {
+          "electron/tableSchema.ts": {
+            "lines": 599,
+            "tokens": 7237,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/tableBatchSql.ts": {
+            "lines": 61,
+            "tokens": 514,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/sqlValidate.ts": {
+            "lines": 124,
+            "tokens": 1332,
+            "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 12,
+            "duplicatedTokens": 125,
+            "percentage": 9.68,
+            "percentageTokens": 9.38,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/sqlSplit.ts": {
+            "lines": 142,
+            "tokens": 1376,
+            "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 12,
+            "duplicatedTokens": 125,
+            "percentage": 8.45,
+            "percentageTokens": 9.08,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/sqlFormat.ts": {
+            "lines": 313,
+            "tokens": 3648,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/sqlDiagnose.ts": {
+            "lines": 537,
+            "tokens": 6388,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/rowEdit.ts": {
+            "lines": 368,
+            "tokens": 2483,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/preload.ts": {
+            "lines": 115,
+            "tokens": 1743,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/pagination.ts": {
+            "lines": 301,
+            "tokens": 3539,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/modelMerge.ts": {
+            "lines": 170,
+            "tokens": 1716,
+            "sources": 1,
+            "clones": 2,
+            "duplicatedLines": 18,
+            "duplicatedTokens": 244,
+            "percentage": 10.59,
+            "percentageTokens": 14.22,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/modelDefaults.ts": {
+            "lines": 157,
+            "tokens": 2180,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/main.ts": {
+            "lines": 145,
+            "tokens": 1246,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/llmCacheStore.ts": {
+            "lines": 54,
+            "tokens": 447,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/llmCache.ts": {
+            "lines": 330,
+            "tokens": 2885,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/llm.ts": {
+            "lines": 237,
+            "tokens": 2247,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/freeModels.ts": {
+            "lines": 127,
+            "tokens": 1250,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/excelExport.ts": {
+            "lines": 63,
+            "tokens": 744,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/dialect.ts": {
+            "lines": 238,
+            "tokens": 2694,
+            "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 9,
+            "duplicatedTokens": 168,
+            "percentage": 3.78,
+            "percentageTokens": 6.24,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/crypto.ts": {
+            "lines": 37,
+            "tokens": 387,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/crashHandler.ts": {
+            "lines": 55,
+            "tokens": 423,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/conversationStore.ts": {
+            "lines": 101,
+            "tokens": 956,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/contextBudget.ts": {
+            "lines": 140,
+            "tokens": 1240,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/configStore.ts": {
+            "lines": 184,
+            "tokens": 1915,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "electron/agentTest.ts": {
+            "lines": 645,
+            "tokens": 7781,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/util.ts": {
+            "lines": 184,
+            "tokens": 1035,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/types.ts": {
+            "lines": 382,
+            "tokens": 2693,
+            "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 9,
+            "duplicatedTokens": 168,
+            "percentage": 2.36,
+            "percentageTokens": 6.24,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/sqlSnippets.ts": {
+            "lines": 45,
+            "tokens": 417,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/sqlExtract.ts": {
+            "lines": 116,
+            "tokens": 1079,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/sqlCompletions.ts": {
+            "lines": 208,
+            "tokens": 2439,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/connType.ts": {
+            "lines": 45,
+            "tokens": 352,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/completionKeywords.ts": {
+            "lines": 109,
+            "tokens": 1601,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/api.ts": {
+            "lines": 302,
+            "tokens": 3235,
+            "sources": 1,
+            "clones": 2,
+            "duplicatedLines": 26,
+            "duplicatedTokens": 244,
+            "percentage": 8.61,
+            "percentageTokens": 7.54,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/agentSteps.ts": {
+            "lines": 126,
+            "tokens": 1139,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          }
+        },
+        "total": {
+          "lines": 6760,
+          "tokens": 70361,
+          "sources": 33,
+          "clones": 4,
+          "duplicatedLines": 43,
+          "duplicatedTokens": 537,
+          "percentage": 0.64,
+          "percentageTokens": 0.76,
+          "newDuplicatedLines": 0,
+          "newClones": 0
+        }
+      },
+      "javascript": {
+        "sources": {
+          "src/components/WorkspaceTabs.tsx": {
+            "lines": 92,
+            "tokens": 1129,
+            "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 15,
+            "duplicatedTokens": 163,
+            "percentage": 16.3,
+            "percentageTokens": 14.44,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ThemeSwitch.tsx": {
+            "lines": 13,
+            "tokens": 123,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/TableEditorModal.tsx": {
+            "lines": 426,
+            "tokens": 3875,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/TableContextMenu.tsx": {
+            "lines": 63,
+            "tokens": 834,
+            "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 12,
+            "duplicatedTokens": 94,
+            "percentage": 19.05,
+            "percentageTokens": 11.27,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/SqlPreviewModal.tsx": {
+            "lines": 72,
+            "tokens": 753,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/SqlEditor.tsx": {
+            "lines": 97,
+            "tokens": 1091,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/Splitter.tsx": {
+            "lines": 6,
+            "tokens": 74,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/Sidebar.tsx": {
+            "lines": 583,
+            "tokens": 6471,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ResultTabs.tsx": {
+            "lines": 119,
+            "tokens": 1441,
+            "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 15,
+            "duplicatedTokens": 163,
+            "percentage": 12.61,
+            "percentageTokens": 11.31,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ResultGrid.tsx": {
+            "lines": 603,
+            "tokens": 7870,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/RenameModal.tsx": {
+            "lines": 42,
+            "tokens": 372,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/PaneDock.tsx": {
+            "lines": 56,
+            "tokens": 725,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ModelModal.tsx": {
+            "lines": 100,
+            "tokens": 944,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/Markdown.tsx": {
+            "lines": 5,
+            "tokens": 67,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/FieldContextMenu.tsx": {
+            "lines": 20,
+            "tokens": 140,
+            "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 12,
+            "duplicatedTokens": 94,
+            "percentage": 60,
+            "percentageTokens": 67.14,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ExportInsertModal.tsx": {
+            "lines": 53,
+            "tokens": 600,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ContextUsageRing.tsx": {
+            "lines": 44,
+            "tokens": 462,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ConnectionModal.tsx": {
+            "lines": 70,
+            "tokens": 761,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/App.tsx": {
+            "lines": 140,
+            "tokens": 1293,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          }
+        },
+        "total": {
+          "lines": 2604,
+          "tokens": 29025,
+          "sources": 19,
+          "clones": 2,
+          "duplicatedLines": 27,
+          "duplicatedTokens": 257,
+          "percentage": 1.04,
+          "percentageTokens": 0.89,
+          "newDuplicatedLines": 0,
+          "newClones": 0
+        }
+      },
+      "tsx": {
+        "sources": {
+          "src/components/WorkspaceTabs.tsx": {
+            "lines": 150,
+            "tokens": 1776,
+            "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 37,
+            "duplicatedTokens": 513,
+            "percentage": 24.67,
+            "percentageTokens": 28.89,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ThemeSwitch.tsx": {
+            "lines": 56,
+            "tokens": 512,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/TableEditorModal.tsx": {
+            "lines": 674,
+            "tokens": 6570,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/TableContextMenu.tsx": {
+            "lines": 128,
+            "tokens": 1415,
+            "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 17,
+            "duplicatedTokens": 205,
+            "percentage": 13.28,
+            "percentageTokens": 14.49,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/SqlPreviewModal.tsx": {
+            "lines": 215,
+            "tokens": 1981,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/SqlEditor.tsx": {
+            "lines": 424,
+            "tokens": 4231,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/Splitter.tsx": {
+            "lines": 130,
+            "tokens": 1050,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/Sidebar.tsx": {
+            "lines": 619,
+            "tokens": 6908,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ResultTabs.tsx": {
+            "lines": 241,
+            "tokens": 2961,
+            "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 37,
+            "duplicatedTokens": 513,
+            "percentage": 15.35,
+            "percentageTokens": 17.33,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ResultGrid.tsx": {
+            "lines": 698,
+            "tokens": 8854,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/RenameModal.tsx": {
+            "lines": 96,
+            "tokens": 800,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/PaneDock.tsx": {
+            "lines": 242,
+            "tokens": 2738,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ModelModal.tsx": {
+            "lines": 264,
+            "tokens": 2600,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/Markdown.tsx": {
+            "lines": 28,
+            "tokens": 185,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/FieldContextMenu.tsx": {
+            "lines": 67,
+            "tokens": 591,
+            "sources": 1,
+            "clones": 1,
+            "duplicatedLines": 17,
+            "duplicatedTokens": 205,
+            "percentage": 25.37,
+            "percentageTokens": 34.69,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ExportInsertModal.tsx": {
+            "lines": 189,
+            "tokens": 2348,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ContextUsageRing.tsx": {
+            "lines": 186,
+            "tokens": 1939,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/components/ConnectionModal.tsx": {
+            "lines": 208,
+            "tokens": 2232,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/main.tsx": {
+            "lines": 9,
+            "tokens": 61,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          },
+          "src/App.tsx": {
+            "lines": 180,
+            "tokens": 1584,
+            "sources": 1,
+            "clones": 0,
+            "duplicatedLines": 0,
+            "duplicatedTokens": 0,
+            "percentage": 0,
+            "percentageTokens": 0,
+            "newDuplicatedLines": 0,
+            "newClones": 0
+          }
+        },
+        "total": {
+          "lines": 4804,
+          "tokens": 51336,
+          "sources": 20,
+          "clones": 2,
+          "duplicatedLines": 54,
+          "duplicatedTokens": 718,
+          "percentage": 1.12,
+          "percentageTokens": 1.4,
+          "newDuplicatedLines": 0,
+          "newClones": 0
+        }
+      }
+    },
+    "total": {
+      "lines": 14168,
+      "tokens": 150722,
+      "sources": 72,
+      "clones": 8,
+      "duplicatedLines": 124,
+      "duplicatedTokens": 1512,
+      "percentage": 0.88,
+      "percentageTokens": 1,
+      "newDuplicatedLines": 0,
+      "newClones": 0
+    }
+  },
+  "duplicates": [
+    {
+      "format": "typescript",
+      "lines": 13,
+      "fragment": "while (i < text.length) {\n    const c = text[i]\n    const n = text[i + 1]\n\n    if (state === 'lineComment') {\n      if (c === '\\n') state = 'code'\n      i++\n      continue\n    }\n    if (state === 'blockComment') {\n      if (c === '*' && n === '/') {\n        state = 'code'\n        i",
+      "tokens": 0,
+      "firstFile": {
+        "name": "electron/sqlSplit.ts",
+        "start": 39,
+        "end": 51,
+        "startLoc": {
+          "line": 39,
+          "column": 3,
+          "position": 250
+        },
+        "endLoc": {
+          "line": 51,
+          "column": 2,
+          "position": 375
+        }
+      },
+      "secondFile": {
+        "name": "electron/sqlValidate.ts",
+        "start": 86,
+        "end": 95,
+        "startLoc": {
+          "line": 86,
+          "column": 3,
+          "position": 717
+        },
+        "endLoc": {
+          "line": 95,
+          "column": 2,
+          "position": 838
+        }
+      }
+    },
+    {
+      "format": "typescript",
+      "lines": 10,
+      "fragment": "const created: ModelConfig = {\n      id: newModelId(),\n      name: e.name || e.id,\n      apiKey: opts.apiKey,\n      baseURL: opts.baseURL,\n      model: e.id,\n      contextWindow: e.contextWindow,\n      maxOutput: e.maxOutput,\n      group: opts.group,\n      ...(e.badges && e.badges.length ? { badges: e.badges } : {}),",
+      "tokens": 0,
+      "firstFile": {
+        "name": "electron/modelMerge.ts",
+        "start": 146,
+        "end": 155,
+        "startLoc": {
+          "line": 146,
+          "column": 5,
+          "position": 1341
+        },
+        "endLoc": {
+          "line": 155,
+          "column": 2,
+          "position": 1463
+        }
+      },
+      "secondFile": {
+        "name": "electron/modelMerge.ts",
+        "start": 102,
+        "end": 112,
+        "startLoc": {
+          "line": 102,
+          "column": 5,
+          "position": 859
+        },
+        "endLoc": {
+          "line": 112,
+          "column": 2,
+          "position": 983
+        }
+      }
+    },
+    {
+      "format": "javascript",
+      "lines": 16,
+      "fragment": "()}\n                  >×</button>\n                </div>\n              )\n            })}\n          </div>\n        </div>\n      )}\n      {ctxTab && (\n        <>\n          <div className=\"ctx-overlay\" onClick={closeTabMenu} onContextMenu={(e) => { e.preventDefault(); closeTabMenu() }} />\n          <div className=\"ctx-menu\" style={{ left: ctxTab.x, top: ctxTab.y }} onClick={(e) => e.stopPropagation()}>\n            <div className=\"ctx-title\">标签操作</div>\n            <div\n              className=\"ctx-item\"\n              onClick={(",
+      "tokens": 0,
+      "firstFile": {
+        "name": "src/components/ResultTabs.tsx",
+        "start": 152,
+        "end": 167,
+        "startLoc": {
+          "line": 152,
+          "column": 16,
+          "position": 1911
+        },
+        "endLoc": {
+          "line": 167,
+          "column": 2,
+          "position": 2074
+        }
+      },
+      "secondFile": {
+        "name": "src/components/WorkspaceTabs.tsx",
+        "start": 101,
+        "end": 120,
+        "startLoc": {
+          "line": 101,
+          "column": 7,
+          "position": 1088
+        },
+        "endLoc": {
+          "line": 120,
+          "column": 11,
+          "position": 1404
+        }
+      }
+    },
+    {
+      "format": "tsx",
+      "lines": 38,
+      "fragment": "</div>\n            {(() => {\n              const idx = tabs.findIndex((t) => t.id === ctxTab!.id)\n              const ids = tabs.map((t) => t.id)\n              const other = ids.filter((id) => id !== ctxTab!.id)\n              const left = idx > 0 ? ids.slice(0, idx) : []\n              const right = idx >= 0 && idx < tabs.length - 1 ? ids.slice(idx + 1) : []\n              return (\n                <>\n                  <div\n                    className={'ctx-item' + (other.length === 0 ? ' disabled' : '')}\n                    onClick={() => { if (other.length === 0) return; closeTabs(other); closeTabMenu() }}\n                  >\n                    关闭其它（{other.length}）\n                  </div>\n                  <div\n                    className={'ctx-item' + (right.length === 0 ? ' disabled' : '')}\n                    onClick={() => { if (right.length === 0) return; closeTabs(right); closeTabMenu() }}\n                  >\n                    关闭右侧所有（{right.length}）\n                  </div>\n                  <div\n                    className={'ctx-item' + (left.length === 0 ? ' disabled' : '')}\n                    onClick={() => { if (left.length === 0) return; closeTabs(left); closeTabMenu() }}\n                  >\n                    关闭左侧所有（{left.length}）\n                  </div>\n                  <div className=\"ctx-sep\" />\n                  <div className=\"ctx-item danger\" onClick={() => { closeTabs(ids); closeTabMenu() }}>\n                    关闭所有（{tabs.length}）\n                  </div>\n                </>\n              )\n            })()}\n          </div>\n        </>\n      )}\n      {sqlText",
+      "tokens": 0,
+      "firstFile": {
+        "name": "src/components/ResultTabs.tsx",
+        "start": 170,
+        "end": 207,
+        "startLoc": {
+          "line": 170,
+          "column": 13,
+          "position": 2103
+        },
+        "endLoc": {
+          "line": 207,
+          "column": 8,
+          "position": 2616
+        }
+      },
+      "secondFile": {
+        "name": "src/components/WorkspaceTabs.tsx",
+        "start": 110,
+        "end": 147,
+        "startLoc": {
+          "line": 110,
+          "column": 5,
+          "position": 1221
+        },
+        "endLoc": {
+          "line": 147,
+          "column": 38,
+          "position": 1742
+        }
+      }
+    },
+    {
+      "format": "javascript",
+      "lines": 13,
+      "fragment": "={onClose}\n        onContextMenu={(e) => {\n          e.preventDefault()\n          onClose()\n        }}\n      />\n      <div\n        ref={ref}\n        className=\"ctx-menu table-ctx-menu\"\n        style={{ left: pos.x, top: pos.y }}\n        onClick={(e) => e.stopPropagation()}\n      >\n        <div className=\"ctx-title\" title={field",
+      "tokens": 0,
+      "firstFile": {
+        "name": "src/components/FieldContextMenu.tsx",
+        "start": 36,
+        "end": 48,
+        "startLoc": {
+          "line": 36,
+          "column": 8,
+          "position": 314
+        },
+        "endLoc": {
+          "line": 48,
+          "column": 6,
+          "position": 408
+        }
+      },
+      "secondFile": {
+        "name": "src/components/TableContextMenu.tsx",
+        "start": 54,
+        "end": 66,
+        "startLoc": {
+          "line": 54,
+          "column": 8,
+          "position": 471
+        },
+        "endLoc": {
+          "line": 66,
+          "column": 6,
+          "position": 565
+        }
+      }
+    },
+    {
+      "format": "tsx",
+      "lines": 18,
+      "fragment": "}: Props) {\n  const ref = useRef<HTMLDivElement>(null)\n  const [pos, setPos] = useState({ x, y })\n\n  // 首次渲染后按实际尺寸校正位置，避免溢出屏幕边缘\n  useEffect(() => {\n    const el = ref.current\n    if (!el) return\n    const rect = el.getBoundingClientRect()\n    const vw = window.innerWidth\n    const vh = window.innerHeight\n    setPos({\n      x: Math.max(4, Math.min(x, vw - rect.width - 8)),\n      y: Math.max(4, Math.min(y, vh - rect.height - 8))\n    })\n  }, [x, y])\n\n  return",
+      "tokens": 0,
+      "firstFile": {
+        "name": "src/components/FieldContextMenu.tsx",
+        "start": 15,
+        "end": 32,
+        "startLoc": {
+          "line": 15,
+          "column": 2,
+          "position": 90
+        },
+        "endLoc": {
+          "line": 32,
+          "column": 7,
+          "position": 295
+        }
+      },
+      "secondFile": {
+        "name": "src/components/TableContextMenu.tsx",
+        "start": 27,
+        "end": 44,
+        "startLoc": {
+          "line": 27,
+          "column": 2,
+          "position": 191
+        },
+        "endLoc": {
+          "line": 44,
+          "column": 6,
+          "position": 396
+        }
+      }
+    },
+    {
+      "format": "typescript",
+      "lines": 10,
+      "fragment": "> = {\n  mysql: { label: 'MySQL', defaultPort: 3306, sql: true },\n  postgresql: { label: 'PostgreSQL', defaultPort: 5432, sql: true },\n  sqlserver: { label: 'SQL Server', defaultPort: 1433, sql: true },\n  oracle: { label: 'Oracle', defaultPort: 1521, sql: true },\n  redis: { label: 'Redis', defaultPort: 6379, sql: false },\n  mongodb: { label: 'MongoDB', defaultPort: 27017, sql: false }\n}\n\nexport const DB_TYPES",
+      "tokens": 0,
+      "firstFile": {
+        "name": "src/types.ts",
+        "start": 11,
+        "end": 20,
+        "startLoc": {
+          "line": 11,
+          "column": 2,
+          "position": 75
+        },
+        "endLoc": {
+          "line": 20,
+          "column": 9,
+          "position": 243
+        }
+      },
+      "secondFile": {
+        "name": "electron/dialect.ts",
+        "start": 19,
+        "end": 28,
+        "startLoc": {
+          "line": 19,
+          "column": 11,
+          "position": 79
+        },
+        "endLoc": {
+          "line": 28,
+          "column": 10,
+          "position": 247
+        }
+      }
+    },
+    {
+      "format": "typescript",
+      "lines": 14,
+      "fragment": ": {\n        steps: AgentStep[]\n        answer: string\n        lastSql: string | null\n        data: any\n        usage?: { prompt: number; completion: number; total: number } | null\n        finishedAt?: number | null\n        request?: string | null\n        cacheHits?: number\n        totalCalls?: number\n        success?: boolean\n        query?: QuerySnapshot | null\n      }\n    )",
+      "tokens": 0,
+      "firstFile": {
+        "name": "src/api.ts",
+        "start": 203,
+        "end": 216,
+        "startLoc": {
+          "line": 203,
+          "column": 11,
+          "position": 2191
+        },
+        "endLoc": {
+          "line": 216,
+          "column": 2,
+          "position": 2313
+        }
+      },
+      "secondFile": {
+        "name": "src/api.ts",
+        "start": 186,
+        "end": 198,
+        "startLoc": {
+          "line": 186,
+          "column": 2,
+          "position": 2040
+        },
+        "endLoc": {
+          "line": 198,
+          "column": 2,
+          "position": 2161
+        }
+      }
+    }
+  ]
+}

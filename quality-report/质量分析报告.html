@@ -1,15 +1,118 @@
-<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cylinx 代码质量分析报告</title><style>
-:root{--bg:#0f172a;--card:#1e293b;--line:#334155;--text:#e2e8f0;--muted:#94a3b8;--green:#22c55e;--yellow:#eab308;--red:#ef4444;--blue:#3b82f6;--accent:#818cf8}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;line-height:1.7}
-.wrap{max-width:1080px;margin:0 auto;padding:40px 24px 80px}
-h1{font-size:30px;margin:0 0 10px}h2{font-size:23px;margin:44px 0 14px;padding-bottom:8px;border-bottom:2px solid var(--accent)}h3{font-size:18px;margin:26px 0 10px;color:var(--accent)}
-p{margin:10px 0;color:var(--text)}
-blockquote{background:rgba(129,140,248,.08);border-left:4px solid var(--accent);padding:12px 18px;margin:14px 0;border-radius:0 8px 8px 0;color:var(--muted)}
-table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
-th,td{border:1px solid var(--line);padding:9px 12px;text-align:left}th{background:#263449;color:#fff}tr:nth-child(even) td{background:rgba(255,255,255,.025)}
-code{background:#0b1220;color:#a5b4fc;padding:2px 6px;border-radius:4px;font-size:13px}
-ul,ol{padding-left:24px;margin:10px 0}li{margin:6px 0}
-strong{color:#fff}
-.gate{display:inline-block;background:rgba(234,179,8,.14);border:1px solid var(--yellow);color:#fde68a;padding:6px 14px;border-radius:20px;font-weight:700;margin:6px 0 18px}
-.badge{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:700}
-</style></head><body><div class="wrap"><h1>Cylinx 代码质量分析报告（SonarQube 维度离线等价分析）</h1><blockquote>分析日期：2026-12-02 ｜ 项目：Cylinx 0.1.0（仓库根目录单一工程） ｜ 工具：TypeScript 编译器、ESLint 8、c8、jscpd、npm audit、源码模式扫描<br>说明：本机无 SonarQube 服务、Docker 与凭据，故按 SonarQube 七大维度采用等价工具链离线采集，指标口径与 SonarQube 一致但非其官方扫描器输出。</blockquote><h2>一、总览（Quality Gate 模拟）</h2><table><tr><th>维度</th><th>指标</th><th>结果</th><th>评级</th></tr><tr><td>可靠性</td><td>编译 / 测试</td><td>tsc strict 通过；597/0</td><td><strong>A</strong></td></tr><tr><td>覆盖率</td><td>行覆盖</td><td>82.31% (10221/12417)</td><td><strong>A</strong></td></tr><tr><td>覆盖率</td><td>分支覆盖</td><td>79.33%</td><td><strong>B</strong></td></tr><tr><td>覆盖率</td><td>函数覆盖</td><td>77.54%</td><td><strong>B</strong></td></tr><tr><td>可维护性</td><td>代码重复率</td><td>1.75%（248/14168 行，8 克隆组）</td><td><strong>A</strong></td></tr><tr><td>可维护性</td><td>代码味道</td><td>422 项（0 error）</td><td><strong>C</strong></td></tr><tr><td>安全性</td><td>依赖漏洞</td><td>生产依赖 1 high（xlsx）、dev 0</td><td><strong>D</strong></td></tr><tr><td>安全性</td><td>源码敏感模式</td><td>无硬编码密钥 / 无注入危险 API</td><td><strong>A</strong></td></tr><tr><td>规模</td><td>源文件 / 行数</td><td>60 文件 / 24,096 行</td><td>—</td></tr></table><p><strong>质量门禁结论： CONDITIONAL PASS（有条件通过）</strong> — 编译、测试、覆盖率、重复率均达 A；阻断项为 1 个生产依赖高危漏洞（xlsx，无官方修复版本），另有 422 条代码味道待渐进治理。</p><h2>二、可靠性（Reliability）</h2><ul><li>TypeScript strict 模式类型检查：通过，0 错误。</li><li>自动化测试：597 条断言全部通过，0 失败（涵盖 SQL 守卫、Agent 工具循环、模型组、多表批量等）。</li><li>IPC 配对校验：43 handler ↔ 43 invoke 双向零缺失（本轮全功能测试结论）。</li></ul><h2>三、覆盖率（Coverage）</h2><table><tr><th>指标</th><th>覆盖 / 总数</th><th>百分比</th></tr><tr><td>行</td><td>10,221 / 12,417</td><td>82.31%</td></tr><tr><td>语句</td><td>10,221 / 12,417</td><td>82.31%</td></tr><tr><td>函数</td><td>525 / 677</td><td>77.54%</td></tr><tr><td>分支</td><td>2,050 / 2,584</td><td>79.33%</td></tr></table><blockquote>覆盖率由 c8 在 <code>npm test</code> 全量执行时采集；未覆盖部分主要是 UI 交互路径与平台条件分支（需 Electron GUI 实机验证）。</blockquote><h2>四、可维护性（Maintainability）</h2><h3>4.1 代码味道（ESLint 规则集）</h3><table><tr><th>规则</th><th>数量</th><th>主要文件</th></tr><tr><td><code>@typescript-eslint/no-explicit-any</code></td><td>311</td><td>electron/db.ts(78)、electron/ipc.ts(43)、electron/logicTest.ts(38)、src/store.ts(27)</td></tr><tr><td><code>@typescript-eslint/no-non-null-assertion</code></td><td>63</td><td>src/store.ts(26)、electron/logicTest.ts(12)、electron/db.ts(6)</td></tr><tr><td><code>@typescript-eslint/no-unused-vars</code></td><td>23</td><td>electron/logicTest.ts(5)、electron/db.ts(3)、src/components/AiPanel.tsx(3)</td></tr><tr><td><code>@typescript-eslint/no-empty-function</code></td><td>19</td><td>electron/db.ts(14)、electron/conversationStore.ts(2)</td></tr><tr><td><code>react-hooks/exhaustive-deps</code></td><td>6</td><td>src/components/AiPanel.tsx(2)、src/App.tsx(1)、PaneDock/ResultGrid/Splitter 各1</td></tr></table><h3>4.2 重复代码（jscpd）</h3><p>整体重复率 <strong>1.75%</strong>（248/14168 行，阈值 10 行 / 60 tokens），共 8 组克隆：</p><table><tr><th>文件 A</th><th>文件 B</th><th>规模 / 说明</th></tr><tr><td>src/components/ResultTabs.tsx</td><td>src/components/WorkspaceTabs.tsx</td><td>37 行 / 513 tokens（标签渲染逻辑）</td></tr><tr><td>src/components/FieldContextMenu.tsx</td><td>src/components/TableContextMenu.tsx</td><td>17 行 / 205 tokens（右键菜单结构）</td></tr><tr><td>src/api.ts</td><td>src/api.ts（自身重复）</td><td>13 行 / 122 tokens（声明体）</td></tr><tr><td>electron/modelMerge.ts</td><td>electron/modelMerge.ts（自身重复）</td><td>9 行 / 122 tokens</td></tr></table><blockquote>最大克隆为 ResultTabs / WorkspaceTabs 的标签渲染逻辑（37 行 / 513 tokens），建议抽取公共 <code>TabBar</code> 组件；其余规模较小。</blockquote><h3>4.3 复杂度热点（控制流分支点密度）</h3><table><tr><th>文件</th><th>行数</th><th>分支点</th></tr><tr><td>electron/logicTest.ts</td><td>2,786</td><td>1057</td></tr><tr><td>src/store.ts</td><td>2,674</td><td>576</td></tr><tr><td>electron/db.ts</td><td>2,023</td><td>435</td></tr><tr><td>src/components/AiPanel.tsx</td><td>1,449</td><td>353</td></tr><tr><td>electron/workbuddy.ts</td><td>1,004</td><td>338</td></tr><tr><td>electron/ipc.ts</td><td>1,362</td><td>288</td></tr></table><blockquote><code>src/store.ts</code>（2674 行 / 576 分支点）与 <code>electron/db.ts</code>（2023 行 / 435 分支点）是主要复杂度集中点，建议按职责拆分模块。</blockquote><h2>五、安全性（Security）</h2><h3>5.1 依赖漏洞（npm audit，官方源）</h3><ul><li>生产依赖：1 个高危、0 严重、0 中危、0 低危。</li><li>xlsx@0.18.5 — GHSA-4r6h-8v6p-xvw6 原型污染 (CVSS 7.8) + GHSA-5pgg-2g8v-p4x9 ReDoS (CVSS 7.5)；npm 仓库无可用修复版本（SheetJS 官方改由 CDN 分发）。</li><li>开发依赖：0 漏洞。</li></ul><p><strong>缓解建议</strong>：xlsx 主要用于「结果导出 Excel / 转存 SQL」，输入来自用户自己的数据库查询结果。建议评估迁移到官方当前分发渠道（SheetJS CDN 版本 ≥0.20.2）或改用 <code>exceljs</code> / <code>write-excel-file</code> 等无已知 CVE 的库。</p><h3>5.2 源码安全模式扫描</h3><ul><li>未发现 eval / new Function / innerHTML / document.write / dangerouslySetInnerHTML；未发现硬编码 API Key / token / 明文密码；SQL 关键字出现点均为方言白名单或测试断言；TODO/FIXME/HACK = 0。</li></ul><h2>六、改进建议（按优先级）</h2><ol><li><strong>高</strong>：替换或升级 <code>xlsx</code>，消除唯一高危漏洞。</li><li><strong>中</strong>：抽取 <code>TabBar</code> / <code>ContextMenu</code> 公共组件，消除最大两处重复代码。</li><li><strong>中</strong>：为 <code>src/store.ts</code>、<code>electron/db.ts</code> 按职责拆分子模块，降低单文件复杂度。</li><li><strong>低</strong>：渐进收敛 311 处 <code>any</code>（优先 <code>electron/db.ts</code>、<code>electron/ipc.ts</code> 的公共接口），替换 63 处非空断言为显式检查。</li><li><strong>低</strong>：清理 23 处未使用变量与 19 处空函数，复核 6 处 React Hook 依赖数组。</li></ol><h2>七、分析口径与局限</h2><ul><li>非 SonarQube 官方扫描器输出；规则集为仿 Sonar 默认档（严格类型 + 安全 + React Hooks）。</li><li>覆盖率仅统计 <code>npm test</code> 触达的 TypeScript 代码，Electron 主进程 GUI 路径与 UI 交互不在其中（已由独立冒烟测试覆盖）。</li><li>复杂度为控制流关键字密度近似值，非 Sonar Cognitive Complexity 精确算法。</li><li>依赖漏洞基于 npm audit 官方 advisory 数据库（2026-12-02 查询）。</li></ul></div></body></html>
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>Cylinx 代码质量分析报告</title><style>body{background:#0f172a;color:#cbd5e1;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:1000px;margin:0 auto;padding:32px;line-height:1.7}h1{color:#f8fafc;font-size:26px}h2{color:#38bdf8;font-size:20px;margin-top:32px}h3{color:#7dd3fc;font-size:17px}table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}th,td{border:1px solid #334155;padding:8px 12px;text-align:left}th{background:#1e293b;color:#e2e8f0}tr:nth-child(even){background:#162032}blockquote{border-left:3px solid #38bdf8;background:#1e293b;margin:12px 0;padding:10px 16px;color:#94a3b8}li{margin:4px 0}code{background:#1e293b;color:#fbbf24;padding:2px 5px;border-radius:4px}strong{color:#f8fafc}hr{border:none;border-top:1px solid #334155;margin:28px 0}</style></head><body><h1>Cylinx 代码质量分析报告（常用工具链二次分析）</h1>
+
+<blockquote>分析日期：2026-12-02 ｜ 项目：Cylinx 0.1.0（仓库根目录单一工程） ｜ 工具：TypeScript 5.9、ESLint 8.57、c8 10、jscpd 4、npm audit、源码模式扫描</blockquote>
+
+<blockquote>说明：本机无 SonarQube 服务与凭据，采用 SonarQube 同口径的常用开源工具链离线采集，覆盖可靠性、覆盖率、可维护性、安全性、规模五个维度。本报告为二次复跑结果（首次分析见同目录历史记录）。</blockquote>
+
+<h2>一、总览（Quality Gate 模拟）</h2>
+
+<table><thead><tr><th>维度</th><th>指标</th><th>结果</th><th>评级</th></tr></thead><tbody>
+<tr><td>可靠性</td><td>编译 / 测试</td><td>tsc strict 通过；597/0</td><td>**A**</td></tr>
+<tr><td>覆盖率</td><td>行 / 语句覆盖</td><td>82.31% (10221/12417)</td><td>**A**</td></tr>
+<tr><td>覆盖率</td><td>分支覆盖</td><td>79.33% (2050/2584)</td><td>**B**</td></tr>
+<tr><td>覆盖率</td><td>函数覆盖</td><td>77.54% (525/677)</td><td>**B**</td></tr>
+<tr><td>可维护性</td><td>代码重复率</td><td>1.75%（248/14168 行，8 克隆组 / 16 clone）</td><td>**A**</td></tr>
+<tr><td>可维护性</td><td>代码味道</td><td>422 项（0 error）</td><td>**C**</td></tr>
+<tr><td>安全性</td><td>生产依赖漏洞</td><td>1 high（xlsx，无修复版本）</td><td>**D**</td></tr>
+<tr><td>安全性</td><td>全量依赖漏洞</td><td>12 项（5 high / 7 moderate，多为构建链）</td><td>**C**</td></tr>
+<tr><td>安全性</td><td>源码敏感模式</td><td>无硬编码密钥 / 无注入危险 API</td><td>**A**</td></tr>
+<tr><td>规模</td><td>源文件 / 行数</td><td>60 文件 / 24,096 行</td><td>—</td></tr>
+</tbody></table>
+
+<p><strong>质量门禁结论： CONDITIONAL PASS（有条件通过）</strong> — 编译、测试、覆盖率、重复率均达 A/B；阻断项为生产依赖 xlsx 高危漏洞（无官方 npm 修复版本），另有构建链依赖升级空间与 422 条代码味道待渐进治理。</p>
+
+<h2>二、可靠性（Reliability）</h2>
+
+<li>TypeScript strict 模式类型检查：通过，0 错误。</li>
+<li>自动化测试：597 条断言全部通过，0 失败（SQL 守卫、Agent 工具循环、模型组、多表批量、行内编辑等）。</li>
+<li>IPC 配对校验：43 handler ↔ 43 invoke 双向零缺失（全功能测试结论）。</li>
+<li>构建：`npm run build` 通过；Mac dmg（arm64/x64）与 Win Setup.exe 打包及渲染层校验均通过。</li>
+
+<h2>三、覆盖率（Coverage）</h2>
+
+<table><thead><tr><th>指标</th><th>覆盖 / 总数</th><th>百分比</th></tr></thead><tbody>
+<tr><td>行</td><td>10,221 / 12,417</td><td>82.31%</td></tr>
+<tr><td>语句</td><td>10,221 / 12,417</td><td>82.31%</td></tr>
+<tr><td>函数</td><td>525 / 677</td><td>77.54%</td></tr>
+<tr><td>分支</td><td>2,050 / 2,584</td><td>79.33%</td></tr>
+</tbody></table>
+
+<blockquote>覆盖率由 c8 在 `npm test`（test:agent + test:logic）全量执行时采集，统计口径为实际执行到的文件。未覆盖部分主要是 UI 交互路径与平台条件分支（需 Electron GUI 实机验证）。</blockquote>
+
+<h2>四、可维护性（Maintainability）</h2>
+
+<h3>4.1 ESLint 静态分析</h3>
+
+<li>60 个源文件：**0 error / 422 warning**。</li>
+<li>规则分布：</li>
+
+<table><thead><tr><th>规则</th><th>数量</th><th>说明</th></tr></thead><tbody>
+<tr><td>`@typescript-eslint/no-explicit-any`</td><td>311</td><td>宽泛类型，集中在 db.ts(78)、ipc.ts(43)、logicTest.ts(38)、store.ts(27)</td></tr>
+<tr><td>`@typescript-eslint/no-non-null-assertion`</td><td>63</td><td>非空断言，store.ts 占 26</td></tr>
+<tr><td>`@typescript-eslint/no-unused-vars`</td><td>23</td><td>未使用变量</td></tr>
+<tr><td>`@typescript-eslint/no-empty-function`</td><td>19</td><td>空函数（多为占位回调）</td></tr>
+<tr><td>`react-hooks/exhaustive-deps`</td><td>6</td><td>Hook 依赖数组不完整</td></tr>
+</tbody></table>
+
+<li>告警热点文件：electron/db.ts(101)、src/store.ts(56)、electron/logicTest.ts(55)、electron/ipc.ts(48)、electron/workbuddy.ts(24)。</li>
+
+<h3>4.2 重复代码（jscpd）</h3>
+
+<li>重复率 **1.75%**（248 / 14,168 行，8 个克隆组 / 16 clone），处于优秀区间（&lt;3%）。</li>
+<li>主要克隆对：</li>
+
+<table><thead><tr><th>克隆对</th><th>行数</th></tr></thead><tbody>
+<tr><td>src/components/ResultTabs.tsx ↔ WorkspaceTabs.tsx</td><td>38</td></tr>
+<tr><td>src/components/FieldContextMenu.tsx ↔ TableContextMenu.tsx</td><td>18</td></tr>
+<tr><td>src/api.ts（内部）</td><td>14</td></tr>
+<tr><td>electron/sqlSplit.ts ↔ electron/sqlValidate.ts</td><td>13</td></tr>
+<tr><td>src/types.ts ↔ electron/dialect.ts</td><td>10</td></tr>
+</tbody></table>
+
+<h3>4.3 复杂度热点（分支点数 / 行数）</h3>
+
+<table><thead><tr><th>文件</th><th>分支点</th><th>行数</th></tr></thead><tbody>
+<tr><td>src/store.ts</td><td>409</td><td>2,674</td></tr>
+<tr><td>electron/db.ts</td><td>284</td><td>2,023</td></tr>
+<tr><td>src/components/AiPanel.tsx</td><td>214</td><td>1,449</td></tr>
+<tr><td>electron/workbuddy.ts</td><td>212</td><td>1,004</td></tr>
+<tr><td>electron/ipc.ts</td><td>204</td><td>1,362</td></tr>
+</tbody></table>
+
+<blockquote>store.ts 与 db.ts 为状态中枢与数据库适配层，承担大量条件分支；建议按领域拆分为多个模块以降低单文件认知负担。</blockquote>
+
+<h2>五、安全性（Security）</h2>
+
+<h3>5.1 依赖漏洞（npm audit）</h3>
+
+<li>**生产依赖**：1 high</li>
+<p>  - <code>xlsx@0.18.5</code>：GHSA-4r6h-8v6p-xvw6 原型污染（CVSS 7.8）+ GHSA-5pgg-2g8v-p4x9 ReDoS（CVSS 7.5），<code>fixAvailable: false</code>。SheetJS 官方已改由 CDN 分发，npm 仓库版本无修复。</p>
+<li>**全量依赖（含 dev）**：12 项（5 high / 7 moderate）</li>
+<p>  - high：electron（→45.5.0，major）、extract-zip、tar、vite（→8.4.1，major）、xlsx。</p>
+<p>  - moderate：electron-builder 及 @electron/universal、app-builder-lib、dmg-builder、minimatch（→electron-builder 25.1.0，major）、esbuild（→vite 8.4.1）、electron-builder-squirrel-windows。</p>
+<p>  - 说明：多数集中在打包/构建工具链，需 major 版本升级，建议评估兼容性后分阶段升级；生产运行时实际暴露面以 xlsx 为主。</p>
+
+<h3>5.2 源码敏感模式扫描</h3>
+
+<li>无 `eval` / `new Function` / `innerHTML` / `document.write` / `dangerouslySetInnerHTML`。</li>
+<li>无硬编码 API Key / token / 明文密码（启发式扫描）。</li>
+<li>TODO / FIXME / HACK 标记：0。</li>
+
+<h2>六、规模（Size）</h2>
+
+<li>源码文件：60（src/ 与 electron/ 下的 .ts/.tsx）。</li>
+<li>总行数：24,096。</li>
+<li>测试脚本：electron/agentTest.ts、electron/logicTest.ts（597 断言）。</li>
+
+<h2>七、改进建议（按优先级）</h2>
+
+<li>**【阻断项】替换 xlsx**：迁移至 SheetJS CDN ≥0.20.2 或改用 `exceljs` / `write-excel-file`，消除唯一无修复的生产高危漏洞。</li>
+<li>**【高】构建链依赖升级**：评估 electron →45.5.0、vite →8.4.1、electron-builder →25.1.0 的兼容性，分阶段升级消除 11 项 dev 漏洞。</li>
+<li>**【中】抽取公共组件**：ResultTabs↔WorkspaceTabs、FieldContextMenu↔TableContextMenu 的重复逻辑抽为共享组件/Hook。</li>
+<li>**【中】拆分巨型文件**：store.ts、db.ts 按领域拆模块。</li>
+<li>**【低】收敛类型宽松**：渐进消除 no-explicit-any（311）与 no-non-null-assertion（63），为关键数据结构补类型。</li>
+<li>**【低】代码清理**：处理未使用变量（23）与空函数（19），补全 Hook 依赖（6）。</li>
+
+<hr/>
+
+<p>*本报告由常用开源工具链离线采集生成，原始数据在同目录 <code>eslint-report.json</code>、<code>coverage/coverage-summary.json</code>、<code>jscpd/jscpd-report.json</code>、<code>npm-audit-prod.json</code>、<code>npm-audit-all.json</code>。*</p></body></html>
