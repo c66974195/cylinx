@@ -2121,6 +2121,20 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
       /冻结当前列（含后面所有列）/.test(rgNow2) &&
       !/移除所有排序/.test(rgNow2) && !/col-sort-item" onClick={doUnfreeze}/.test(rgNow2) &&
       /\.col-sort-menu/.test(cssNow2) && /\.grid-toast/.test(cssNow2))
+    // MySQL 死连接重试：识别 "connection is in closed state"，销毁死连接后换新连接重试
+    ok('MySQL 连接失效重试：销毁死连接并仅单语句重试',
+      /function isDeadConnError\(/.test(dbNow) &&
+      /Can't add new command when connection is in closed state/.test(dbNow) &&
+      /PROTOCOL_CONNECTION_LOST/.test(dbNow) &&
+      /async function withMySqlConnection</.test(dbNow) &&
+      /retries: number/.test(dbNow) &&
+      /retryOnError: \(e: unknown\) => boolean/.test(dbNow) &&
+      /function isClosedBeforeSendError\(/.test(dbNow) &&
+      /error && isDeadConnError\(error\)/.test(dbNow) &&
+      /conn\.destroy\(\)/.test(dbNow) &&
+      /withMySqlConnection\(handle\.pool, signal, 3, retryOnError/.test(dbNow) &&
+      /const retryOnError = readonly \? isDeadConnError : isClosedBeforeSendError/.test(dbNow) &&
+      /enableKeepAlive: true/.test(dbNow) && /keepAliveInitialDelay: 10000/.test(dbNow))
     // 表头筛选（Navicat 风格）：⋯ 菜单入口 + 条件条 UI + 主进程注入 WHERE + 全链路透传
     const pagNow = read('electron/pagination.ts')
     const dbF = read('electron/db.ts')

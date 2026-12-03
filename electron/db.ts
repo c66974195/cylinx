@@ -219,6 +219,10 @@ async function createHandle(type: DbType, profile: ConnectionProfile): Promise<H
           waitForConnections: true,
           connectionLimit: 5,
           maxIdle: 5,
+          // TCP 保活：网络断开 / 睡眠唤醒后能尽快发现死连接，配合查询侧的
+          // 失效重试，避免拿到已关闭的连接报 "connection is in closed state"
+          enableKeepAlive: true,
+          keepAliveInitialDelay: 10000,
           charset: 'utf8mb4',
           connectTimeout: 10000
         })
@@ -641,6 +645,88 @@ export async function executeStatements(
   return mergeQueryResults(results, start)
 }
 
+/**
+ * 判断是否为 mysql2 的「连接已失效」错误：服务端 wait_timeout、服务器重启、
+ * 系统睡眠后网络断开，都会让池中的旧连接在下次查询时报错。
+ * 这类错误下连接已不可用，必须销毁（出池），否则可能被再次取用。
+ */
+function isDeadConnError(e: any): boolean {
+  const msg = String(e?.message ?? e ?? '')
+  return (
+    /Can't add new command when connection is in closed state/i.test(msg) ||
+    /Connection is closed/i.test(msg) ||
+    /PROTOCOL_CONNECTION_LOST/i.test(msg) ||
+    /ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|Connection lost/i.test(msg)
+  )
+}
+
+/**
+ * 连接在「命令入队之前」就已关闭：语句肯定没有发给服务端，重试不会造成重复执行。
+ * 反之若是查询执行途中连接断开（PROTOCOL_CONNECTION_LOST 等），写操作重试可能重复生效，
+ * 所以写语句只用这个更严格的判定来决定是否重试。
+ */
+function isClosedBeforeSendError(e: any): boolean {
+  return /Can't add new command when connection is in closed state/i.test(
+    String(e?.message ?? e ?? '')
+  )
+}
+
+/**
+ * 在 MySQL 连接池上执行一次查询。
+ *
+ * mysql2 的池在连接出故障时（服务端 wait_timeout / 断网 / 服务器重启）不保证把它移出池：
+ * 错误可能被命令回调吞掉、或关闭发生在 getConnection 之后，于是已关闭的连接被再次交给查询，
+ * 报 "Can't add new command when connection is in closed state"。这里遇到此类错误时直接销毁
+ * 连接（出池），再换一条新连接重试；是否重试由 retryOnError 决定（写语句只重试未发出的情况）。
+ */
+async function withMySqlConnection<T>(
+  pool: mysql.Pool,
+  signal: AbortSignal | undefined,
+  retries: number,
+  retryOnError: (e: unknown) => boolean,
+  fn: (conn: mysql.PoolConnection) => Promise<T>
+): Promise<T> {
+  let lastErr: unknown
+  for (let attempt = 0; attempt < Math.max(1, retries); attempt++) {
+    const conn = await pool.getConnection()
+    const onAbort = () => conn.destroy()
+    if (signal) {
+      if (signal.aborted) onAbort()
+      else signal.addEventListener('abort', onAbort, { once: true })
+    }
+    let error: unknown = null
+    try {
+      return await fn(conn)
+    } catch (e) {
+      error = e
+      lastErr = e
+    } finally {
+      if (signal) signal.removeEventListener('abort', onAbort)
+      if (error && isDeadConnError(error)) {
+        // 销毁而不是 release：避免死连接回到空闲队列被反复取用
+        try {
+          conn.destroy()
+        } catch {
+          /* 连接已失效 */
+        }
+      } else {
+        try {
+          conn.release()
+        } catch {
+          try {
+            conn.destroy()
+          } catch {
+            /* 忽略 */
+          }
+        }
+      }
+    }
+    if (!retryOnError(lastErr) || signal?.aborted) break
+    await new Promise((r) => setTimeout(r, 150 * (attempt + 1)))
+  }
+  throw lastErr
+}
+
 async function querySql(
   live: LiveConnection,
   sql: string,
@@ -661,14 +747,12 @@ async function querySql(
     // pg / mssql 原生支持批处理，oracle 用 execute 单语句协议；这里只对 MySQL 拆分，
     // 保证其它驱动的执行行为不变（T-SQL 的 CREATE PROCEDURE 等含分号体不能被客户端拆开）。
     const script = statements.length > 1 ? statements : [sql]
-    const conn = await handle.pool.getConnection()
-    const onAbort = () => conn.destroy()
-    if (signal) {
-      if (signal.aborted) onAbort()
-      else signal.addEventListener('abort', onAbort, { once: true })
-    }
-    try {
-      return await executeStatements(script, async (stmt) => {
+    // 取出的连接可能已被服务端关闭（wait_timeout / 服务器重启 / 系统睡眠断网），
+    // 此时 mysql2 会抛 "Can't add new command when connection is in closed state"。
+    // 只读查询换一条新连接重试；写语句只重试「命令未发出」的情况，避免执行途中断开导致重复写入。
+    const retryOnError = readonly ? isDeadConnError : isClosedBeforeSendError
+    return withMySqlConnection(handle.pool, signal, 3, retryOnError, (conn) =>
+      executeStatements(script, async (stmt) => {
         const [res, fields] = await conn.query(stmt)
         if (Array.isArray(res)) {
           const rows = res as any[]
@@ -695,10 +779,7 @@ async function querySql(
           message: `执行成功，影响行数：${header.affectedRows}`
         }
       })
-    } finally {
-      if (signal) signal.removeEventListener('abort', onAbort)
-      conn.release()
-    }
+    )
   }
 
   if (handle.kind === 'pg') {
