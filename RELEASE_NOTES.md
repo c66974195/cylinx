@@ -24,7 +24,9 @@
 | macOS | Intel | `Cylinx-0.2.0-x64.dmg` | 128 MB |
 | Windows | 64 位 | `Cylinx-0.2.0-win-x64-Setup.exe` | 96 MB |
 
-下载地址：[https://github.com/c66974195/cylinx/releases/tag/v0.2.0](https://github.com/c66974195/cylinx/releases/tag/v0.2.0)（三个文件已作为发行版附件直接提供）。
+下载地址：[GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0)（三个文件已作为发行版附件直接提供）｜ [Gitee 发行版](https://gitee.com/c66974195/cylinx/releases/tag/v0.2.0)。
+
+夸克网盘备用下载：[arm64](https://pan.quark.cn/s/a64439549641) ｜ [x64](https://pan.quark.cn/s/a94cd83aa495) ｜ [Windows](https://pan.quark.cn/s/6c0f0fa76b89)。
 
 > v0.1.0 的旧下载（夸克网盘）仍可用：[arm64](https://pan.quark.cn/s/4616b6ec14ab) ｜ [x64](https://pan.quark.cn/s/e856523f2092) ｜ [Windows](https://pan.quark.cn/s/4ced0d411d3e)。
 

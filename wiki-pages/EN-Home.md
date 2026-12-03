@@ -26,13 +26,13 @@
 
 ## Downloads
 
-Latest **v0.2.0** (2026-12-03): [https://github.com/c66974195/cylinx/releases/tag/v0.2.0](https://github.com/c66974195/cylinx/releases/tag/v0.2.0)
+Latest **v0.2.0** (2026-12-03): [GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) | [Gitee Release](https://gitee.com/c66974195/cylinx/releases/tag/v0.2.0)
 
 | Platform | File | Download |
 | :--- | :--- | :--- |
-| macOS Apple Silicon | `Cylinx-0.2.0-arm64.dmg` | [GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) |
-| macOS Intel | `Cylinx-0.2.0-x64.dmg` | [GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) |
-| Windows x64 | `Cylinx-0.2.0-win-x64-Setup.exe` | [GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) |
+| macOS Apple Silicon | `Cylinx-0.2.0-arm64.dmg` | [GitHub](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) | [Gitee](https://gitee.com/c66974195/cylinx/releases/tag/v0.2.0) | [Quark](https://pan.quark.cn/s/a64439549641) |
+| macOS Intel | `Cylinx-0.2.0-x64.dmg` | [GitHub](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) | [Gitee](https://gitee.com/c66974195/cylinx/releases/tag/v0.2.0) | [Quark](https://pan.quark.cn/s/a94cd83aa495) |
+| Windows x64 | `Cylinx-0.2.0-win-x64-Setup.exe` | [GitHub](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) | [Gitee](https://gitee.com/c66974195/cylinx/releases/tag/v0.2.0) | [Quark](https://pan.quark.cn/s/6c0f0fa76b89) |
 
 > The older v0.1.0 downloads (Quark Drive) still work: [arm64](https://pan.quark.cn/s/4616b6ec14ab) | [x64](https://pan.quark.cn/s/e856523f2092) | [Windows](https://pan.quark.cn/s/4ced0d411d3e).
 
