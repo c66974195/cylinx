@@ -22,17 +22,17 @@ An AI-powered database visualization tool: **multi-database management** and **A
 
 ## UI Preview
 
-> Unlike traditional database clients, Cylinx is built around an **embedded AI Agent**: describe a need in natural language, and it inspects the schema, generates and executes SQL, and reports the result; write operations always require UI confirmation. These screenshots highlight that differentiator.
+> Unlike traditional database clients, Cylinx is built around an **embedded AI Agent**: describe a need in natural language, and it inspects the schema, generates and executes SQL, and reports the result. These four screenshots show the core workflow in English: write-operation confirmation, SQL error self-healing, multimodal file attachments, and a completed task with conclusions.
 
-| AI assistant and natural-language tasks | Multi-database connection dialog |
+| AI-proposed write operation with confirmation | SQL error self-healing with AI analysis |
 | :---: | :---: |
-| ![AI assistant and natural-language tasks](docs/images/en/write.png) | ![Multi-database connection dialog](docs/images/en/error.png) |
+| ![AI-proposed write operation with confirmation](docs/images/en/write.png) | ![SQL error self-healing with AI analysis](docs/images/en/error.png) |
 
-| AI model configuration | Light theme and workspace overview |
+| Multimodal chat with file attachments | AI task completion with conclusions |
 | :---: | :---: |
-| ![AI model configuration](docs/images/en/attachments.png) | ![Light theme and workspace overview](docs/images/en/complete.png) |
+| ![Multimodal chat with file attachments](docs/images/en/attachments.png) | ![AI task completion with conclusions](docs/images/en/complete.png) |
 
-> More screenshots (main UI overview, schema editing, result-to-SQL dump, light theme, etc.) are in `docs/images/`; the English-UI counterparts are in `docs/images/en/`. The UI previews above use the English screenshots; where a live database or model was unavailable, the closest genuine English UI state is shown (e.g. the connection/model configuration dialogs).
+> More screenshots (main UI overview, schema editing, result-to-SQL dump, light theme, etc.) are in `docs/images/`; the English-UI counterparts are in `docs/images/en/`. The four previews above show the actual English UI against a live MySQL database and AI model.
 
 ## Project Structure
 

@@ -59,8 +59,8 @@ const api = {
       decisions?: Array<{ toolCallId: string; run: boolean; sql: string }>,
       locale?: string
     ) => ipcRenderer.invoke('ai:approveWrite', connId, sql, dbType, contextWindow, decisions, locale),
-    explainError: (connId: string, sql: string, error: string, llm: any, locale?: string) =>
-      ipcRenderer.invoke('ai:explainError', connId, sql, error, llm, undefined, locale),
+    explainError: (connId: string, sql: string, error: string, llm: any, dbType?: string, locale?: string) =>
+      ipcRenderer.invoke('ai:explainError', connId, sql, error, llm, dbType, locale),
     reset: (connId: string) => ipcRenderer.invoke('ai:reset', connId),
     /** 清空指定连接的模型调用缓存（清空对话时调用） */
     clearCache: (connId: string) => ipcRenderer.invoke('ai:clearCache', connId),
