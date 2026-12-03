@@ -2,7 +2,7 @@
 
 # Cylinx User Guide
 
-> Version 0.1.0 | Author: wigo | An AI-powered visual database management tool for developers (macOS)
+> Version 0.2.0 | Author: wigo | An AI-powered visual database management tool for developers (macOS)
 
 ---
 

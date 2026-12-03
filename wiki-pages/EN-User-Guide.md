@@ -2,7 +2,7 @@
 
 # User Guide
 
-> Cylinx 0.1.0. The installation package includes a docx version for the corresponding platform (Mac / Win). This article merges the common content of both versions; platform-specific installation and window instructions are in the [Installation Guide](EN-Installation.md).
+> Cylinx 0.2.0. The installation package includes a docx version for the corresponding platform (Mac / Win). This article merges the common content of both versions; platform-specific installation and window instructions are in the [Installation Guide](EN-Installation.md).
 
 ## 1. Introduction
 

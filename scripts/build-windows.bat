@@ -1,6 +1,6 @@
 @echo off
 REM Cylinx Windows build script (run on a Windows machine with Node.js installed).
-REM Output: release\Cylinx-0.1.0-win-x64-Setup.exe
+REM Output: release\Cylinx-0.2.0-win-x64-Setup.exe
 chcp 65001 >nul
 cd /d "%~dp0.."
 

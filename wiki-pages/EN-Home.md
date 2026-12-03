@@ -18,7 +18,7 @@
 | [常见问题](常见问题.md) | Connection failures, AI not responding, where data is stored, etc. | [FAQ](EN-FAQ.md) |
 | [架构说明](架构说明.md) | Single project, tech stack, directory structure | [Architecture](EN-Architecture.md) |
 | [开发指南](开发指南.md) | Local development, testing, dual-platform packaging commands | [Development](EN-Development.md) |
-| [更新日志](更新日志.md) | v0.1.0 features, downloads and checksums | [Changelog](EN-Changelog.md) |
+| [更新日志](更新日志.md) | v0.2.0 features, downloads and checksums | [Changelog](EN-Changelog.md) |
 | [使用说明](使用说明.md) | Shared content of both platform guides (installers include the docx) | [User Guide](EN-User-Guide.md) |
 | [双端合并记录](双端合并记录.md) | 2026-12-02 merge process and verification of the two projects (process doc) | [Merge Record](EN-Merge-Record.md) |
 
@@ -26,11 +26,15 @@
 
 ## Downloads
 
+Latest **v0.2.0** (2026-12-03): [https://github.com/c66974195/cylinx/releases/tag/v0.2.0](https://github.com/c66974195/cylinx/releases/tag/v0.2.0)
+
 | Platform | File | Download |
 | :--- | :--- | :--- |
-| macOS Apple Silicon | `Cylinx-0.1.0-arm64.dmg` | [Quark Drive](https://pan.quark.cn/s/4616b6ec14ab) |
-| macOS Intel | `Cylinx-0.1.0-x64.dmg` | [Quark Drive](https://pan.quark.cn/s/e856523f2092) |
-| Windows x64 | `Cylinx-0.1.0-win-x64-Setup.exe` | [Quark Drive](https://pan.quark.cn/s/4ced0d411d3e) |
+| macOS Apple Silicon | `Cylinx-0.2.0-arm64.dmg` | [GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) |
+| macOS Intel | `Cylinx-0.2.0-x64.dmg` | [GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) |
+| Windows x64 | `Cylinx-0.2.0-win-x64-Setup.exe` | [GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) |
+
+> The older v0.1.0 downloads (Quark Drive) still work: [arm64](https://pan.quark.cn/s/4616b6ec14ab) | [x64](https://pan.quark.cn/s/e856523f2092) | [Windows](https://pan.quark.cn/s/4ced0d411d3e).
 
 ## Feedback
 

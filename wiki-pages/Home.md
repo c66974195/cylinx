@@ -18,7 +18,7 @@
 | [常见问题](常见问题.md) | 连接失败、AI 没反应、数据存在哪里等 | [FAQ](EN-FAQ.md) |
 | [架构说明](架构说明.md) | 单一工程、技术栈、目录结构 | [Architecture](EN-Architecture.md) |
 | [开发指南](开发指南.md) | 本地开发、测试、双端打包命令 | [Development](EN-Development.md) |
-| [更新日志](更新日志.md) | v0.1.0 功能、下载与校验 | [Changelog](EN-Changelog.md) |
+| [更新日志](更新日志.md) | v0.2.0 功能、下载与校验 | [Changelog](EN-Changelog.md) |
 | [使用说明](使用说明.md) | 两版共性内容（安装包内附 docx） | [User Guide](EN-User-Guide.md) |
 | [双端合并记录](双端合并记录.md) | 2026-12-02 双工程合并过程与验证（过程文档） | [Merge Record](EN-Merge-Record.md) |
 
@@ -26,11 +26,15 @@
 
 ## 下载
 
+最新版 **v0.2.0**（2026-12-03）：[https://github.com/c66974195/cylinx/releases/tag/v0.2.0](https://github.com/c66974195/cylinx/releases/tag/v0.2.0)
+
 | 平台 | 文件 | 下载 |
 | :--- | :--- | :--- |
-| macOS Apple Silicon | `Cylinx-0.1.0-arm64.dmg` | [夸克网盘](https://pan.quark.cn/s/4616b6ec14ab) |
-| macOS Intel | `Cylinx-0.1.0-x64.dmg` | [夸克网盘](https://pan.quark.cn/s/e856523f2092) |
-| Windows x64 | `Cylinx-0.1.0-win-x64-Setup.exe` | [夸克网盘](https://pan.quark.cn/s/4ced0d411d3e) |
+| macOS Apple Silicon | `Cylinx-0.2.0-arm64.dmg` | [GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) |
+| macOS Intel | `Cylinx-0.2.0-x64.dmg` | [GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) |
+| Windows x64 | `Cylinx-0.2.0-win-x64-Setup.exe` | [GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) |
+
+> v0.1.0 的旧下载（夸克网盘）仍可用：[arm64](https://pan.quark.cn/s/4616b6ec14ab) ｜ [x64](https://pan.quark.cn/s/e856523f2092) ｜ [Windows](https://pan.quark.cn/s/4ced0d411d3e)。
 
 ## 问题反馈
 

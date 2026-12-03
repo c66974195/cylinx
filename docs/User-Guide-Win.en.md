@@ -2,7 +2,7 @@
 
 # Cylinx User Guide (Windows Edition)
 
-> Version 0.1.0 | An AI-powered visual database management tool for developers
+> Version 0.2.0 | An AI-powered visual database management tool for developers
 
 ## 1. Overview
 
@@ -16,7 +16,7 @@ Cylinx brings database connections, table structure browsing, SQL queries, and A
 
 **System requirements**: Windows 10 / 11, 64-bit (x64). No .NET or database client installation is required.
 
-1. Download `Cylinx-0.1.0-win-x64-Setup.exe` and double-click to run it.
+1. Download `Cylinx-0.2.0-win-x64-Setup.exe` and double-click to run it.
 2. If the blue "Windows protected your PC" screen appears, click **More info → Run anyway**.
    > This software does not have a commercial code-signing certificate, so Windows SmartScreen warns about the unsigned installer. This is normal and does not mean the file contains a virus.
 3. The installer first displays a language-selection dialog: choose **English** or **简体中文 (Simplified Chinese)**, then click **OK**. The rest of the setup wizard (including the installation progress) is shown in the selected language.
@@ -65,4 +65,4 @@ bash scripts/build-win.sh          # cross-build from macOS / Git Bash
 # or double-click scripts/build-windows.bat on Windows
 ```
 
-The output is in `release/`: `Cylinx-0.1.0-win-x64-Setup.exe` (NSIS installer) and `win-unpacked/` (portable folder). `scripts/verify-win.sh` validates the PE header, asar resources, and renderer layer. Exe files cannot run on macOS, so please do the final smoke test by double-clicking on a Windows machine.
+The output is in `release/`: `Cylinx-0.2.0-win-x64-Setup.exe` (NSIS installer) and `win-unpacked/` (portable folder). `scripts/verify-win.sh` validates the PE header, asar resources, and renderer layer. Exe files cannot run on macOS, so please do the final smoke test by double-clicking on a Windows machine.

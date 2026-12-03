@@ -2,7 +2,7 @@
 
 # Cylinx 使用说明（Windows 版）
 
-> 版本 0.1.0 ｜ 一款面向开发者的 AI 数据库可视化管理工具
+> 版本 0.2.0 ｜ 一款面向开发者的 AI 数据库可视化管理工具
 
 ## 一、软件简介
 
@@ -16,7 +16,7 @@ Cylinx 把「数据库连接 / 表结构浏览 / SQL 查询 / AI 问答」放在
 
 **系统要求**：Windows 10 / 11，64 位（x64），无需安装 .NET 或数据库客户端。
 
-1. 下载 `Cylinx-0.1.0-win-x64-Setup.exe`，双击运行。
+1. 下载 `Cylinx-0.2.0-win-x64-Setup.exe`，双击运行。
 2. 若出现蓝色提示「Windows 已保护你的电脑」：点 **更多信息 → 仍要运行**。
    > 本软件未购买商业代码签名证书，Windows SmartScreen 会对未签名的 installer 弹出提示，这是正常现象，不代表文件有病毒。
 3. 安装包启动后会先弹出语言选择对话框，可选 **English** 或 **简体中文**；选择后点 **OK**，后续安装向导（含安装进度）将以所选语言显示。
@@ -65,4 +65,4 @@ bash scripts/build-win.sh          # macOS / Git Bash 交叉打包
 # 或在 Windows 上双击 scripts/build-windows.bat
 ```
 
-产物在 `release/`：`Cylinx-0.1.0-win-x64-Setup.exe`（NSIS 安装包）与 `win-unpacked/`（免安装目录）。`scripts/verify-win.sh` 会校验 PE 头、asar 资源与渲染层。macOS 上无法运行 exe，最终冒烟请在 Windows 机器双击完成。
+产物在 `release/`：`Cylinx-0.2.0-win-x64-Setup.exe`（NSIS 安装包）与 `win-unpacked/`（免安装目录）。`scripts/verify-win.sh` 会校验 PE 头、asar 资源与渲染层。macOS 上无法运行 exe，最终冒烟请在 Windows 机器双击完成。

@@ -2,6 +2,36 @@
 
 # Changelog
 
+## v0.2.0 (2026-12-03)
+
+### Added and Improved
+
+- **AI replies now follow the UI language**: after switching to English, the AI answer, execution phases, tool and result descriptions, SQL error analysis, and write-confirmation / execution messages are all in English.
+- All visible copy in the model dropdown and AI panel is localized: Execution, Clear conversation, Run now, Configure Model, New Group, Generate SQL, Execute all N, Stop, and more.
+- System copy localized: connection test echo, Save SQL / Export Excel dialog titles and filters.
+
+### Fixed
+
+- Fixed the AI answering in Chinese on an English UI (root cause: the language-drift reset check read the request `locale` while the model call read the global `ipcLocale`, so async timing produced a mixed context of English system prompt + Chinese tool definitions).
+- Fixed replies after write / multi-table batch confirmation not following the UI language.
+- Fixed error analysis (explainError) still returning Chinese on an English UI.
+
+### Downloads
+
+| Platform | File | Download |
+| :--- | :--- | :--- |
+| macOS Apple Silicon | `Cylinx-0.2.0-arm64.dmg` | [GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) |
+| macOS Intel | `Cylinx-0.2.0-x64.dmg` | [GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) |
+| Windows x64 | `Cylinx-0.2.0-win-x64-Setup.exe` | [GitHub Releases](https://github.com/c66974195/cylinx/releases/tag/v0.2.0) |
+
+### Checksums (SHA-256)
+
+| File | SHA-256 |
+| :--- | :--- |
+| `Cylinx-0.2.0-arm64.dmg` | `d760c3284bbe8e9d8a9d988837ff08f3d296b10e2128527882840ccfb93b78ad` |
+| `Cylinx-0.2.0-x64.dmg` | `42da69c8a2189111bfe8c06a5f608b42987348bb6e4e5c8ec9070372a813bb54` |
+| `Cylinx-0.2.0-win-x64-Setup.exe` | `651c3cef21c18fc08dd3a7a7a2f51f3ff1bafba4f399378ce0adf9183e2efd82` |
+
 ## v0.1.0 (2026-12-01)
 
 ### Added and Improved
