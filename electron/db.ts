@@ -22,7 +22,8 @@ import {
   type DbType
 } from './dialect'
 import { splitSqlStatements } from './sqlSplit'
-import { isPageableQuery, buildPaginatedSql, type SortState } from './pagination'
+import { isPageableQuery, buildPaginatedSql, buildFilterVariants, type SortState } from './pagination'
+import type { FilterRule } from '../src/types'
 import {
   alterTableSql,
   exportTableSql as exportTableSqlGen,
@@ -71,6 +72,8 @@ export interface PagedQueryResult extends QueryResult {
   totalPages: number
   /** 是否真正走了数据库层分页（false 表示原 SQL 不适合分页、已降级为全量查询） */
   paged: boolean
+  /** 表头筛选是否已在数据库层生效（false/缺省表示未生效） */
+  filterApplied?: boolean
 }
 
 export interface ColumnInfo {
@@ -523,7 +526,7 @@ export async function queryPaged(
   sql: string,
   page: number,
   pageSize: number,
-  opts: { signal?: AbortSignal; sort?: SortState | null } = {}
+  opts: { signal?: AbortSignal; sort?: SortState | null; filters?: FilterRule[] | null } = {}
 ): Promise<PagedQueryResult> {
   const live = getLive(connId)
   const type = live.profile.type
@@ -539,33 +542,53 @@ export async function queryPaged(
   const size = Math.max(1, Math.min(Math.floor(pageSize) || 100, 1000))
   const pg = Math.max(1, Math.floor(page) || 1)
   const offset = (pg - 1) * size
-  const { dataSql, countSql, countSqlFallback } = buildPaginatedSql(statements[0], type, offset, size, opts.sort)
+  // 筛选改写候选（顶层注入 → 派生表包装），依次尝试；无候选即原 SQL。
+  const filterVariants = buildFilterVariants(statements[0], opts.filters, type)
+  const filterVariantsSql = filterVariants.length ? filterVariants : [statements[0]]
 
-  // COUNT 多策略兜底：派生表 COUNT 对重复列名/别名作用域/尾注释等查询会失败，
-  // 依次尝试各候选，取第一个成功的结果。全部失败才降级为 -1（不阻断取数）。
-  let total = -1
-  const candidates = [countSql]
-  if (countSqlFallback && countSqlFallback !== countSql) candidates.push(countSqlFallback)
-  for (const candidate of candidates) {
-    try {
-      const countRes = await query(connId, candidate, { readonly: true, signal: opts.signal })
-      const v = readCountValue(countRes)
-      if (v >= 0) { total = v; break }
-    } catch {
-      // 试下一个候选
+  /** 对一条（可能已注入筛选的）SQL 执行 COUNT + 分页取数 */
+  const runVariant = async (variant: string): Promise<PagedQueryResult> => {
+    const { dataSql, countSql, countSqlFallback } = buildPaginatedSql(variant, type, offset, size, opts.sort)
+
+    // COUNT 多策略兜底：派生表 COUNT 对重复列名/别名作用域/尾注释等查询会失败，
+    // 依次尝试各候选，取第一个成功的结果。全部失败才降级为 -1（不阻断取数）。
+    let total = -1
+    const candidates = [countSql]
+    if (countSqlFallback && countSqlFallback !== countSql) candidates.push(countSqlFallback)
+    for (const candidate of candidates) {
+      try {
+        const countRes = await query(connId, candidate, { readonly: true, signal: opts.signal })
+        const v = readCountValue(countRes)
+        if (v >= 0) { total = v; break }
+      } catch {
+        // 试下一个候选
+      }
+    }
+
+    const dataRes = await query(connId, dataSql, { readonly: true, signal: opts.signal })
+    const totalPages = total >= 0 ? Math.max(1, Math.ceil(total / size)) : -1
+    return {
+      ...dataRes,
+      total,
+      page: pg,
+      pageSize: size,
+      totalPages,
+      paged: true,
+      filterApplied: filterVariants.length > 0
     }
   }
 
-  const dataRes = await query(connId, dataSql, { readonly: true, signal: opts.signal })
-  const totalPages = total >= 0 ? Math.max(1, Math.ceil(total / size)) : -1
-  return {
-    ...dataRes,
-    total,
-    page: pg,
-    pageSize: size,
-    totalPages,
-    paged: true
+  let lastErr: unknown = null
+  for (const candidate of filterVariantsSql) {
+    try {
+      return await runVariant(candidate)
+    } catch (e: any) {
+      // 当前筛选改写失败（如重复列名/别名作用域）：换下一种改写再试
+      lastErr = e
+      if (e?.name === 'AbortError' || /已被手动停止/.test(e?.message ?? '')) throw e
+    }
   }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr))
 }
 
 /** 多语句脚本里把失败定位到具体第几条；中断类错误保持原样，便于上层识别「已停止」 */

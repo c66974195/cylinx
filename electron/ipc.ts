@@ -289,11 +289,11 @@ export function registerIpc() {
   // 改写后的 SQL 不回传前端；返回当前页数据与总行数。
   ipcMain.handle(
     'db:queryPaged',
-    async (_e, connId: string, sql: string, page: number, pageSize: number, sort?: { column: string; dir: 'asc' | 'desc' } | null) => {
+    async (_e, connId: string, sql: string, page: number, pageSize: number, sort?: { column: string; dir: 'asc' | 'desc' } | null, filters?: import('../src/types').FilterRule[] | null) => {
       try {
         const controller = beginExecution(connId)
         try {
-          const res = await queryPaged(connId, sql, page, pageSize, { signal: controller.signal, sort })
+          const res = await queryPaged(connId, sql, page, pageSize, { signal: controller.signal, sort, filters })
           return ok(res)
         } finally {
           endExecution(connId, controller)

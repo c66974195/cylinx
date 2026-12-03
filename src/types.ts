@@ -40,12 +40,39 @@ export interface QueryResult {
   hasResult: boolean
   durationMs: number
   message?: string
+  /** true 表示表头筛选已在数据库层生效（与 total 一致）；false/缺省表示未生效 */
+  filterApplied?: boolean
 }
 
 /** 表头排序：对全部数据排序（由主进程注入 ORDER BY） */
 export interface SortSpec {
   column: string
   dir: 'asc' | 'desc'
+}
+
+/** 筛选操作符（对齐 Navicat 表头筛选的运算符集合） */
+export type FilterOp =
+  | '=' | '!=' | '<' | '<=' | '>' | '>='
+  | 'contains' | 'not_contains'
+  | 'starts_with' | 'not_starts_with'
+  | 'ends_with' | 'not_ends_with'
+  | 'is_null' | 'not_null'
+  | 'is_empty' | 'not_empty'
+  | 'between' | 'not_between'
+  | 'in_list' | 'not_in_list'
+
+/**
+ * 一条筛选条件：column + op + 值（between/in_list 用 value2 / 逗号分隔列表）。
+ * join 表示该条件与前一条的组合方式（and/or），首条忽略；enabled=false 表示勾选框未选中、不参与筛选。
+ */
+export interface FilterRule {
+  id: string
+  column: string
+  op: FilterOp
+  value?: string
+  value2?: string
+  join: 'and' | 'or'
+  enabled: boolean
 }
 
 /** 随连接会话持久化的查询结果快照，重连时原样恢复到结果表格（不重查数据库） */
@@ -59,6 +86,8 @@ export interface QuerySnapshot {
   paged: boolean
   /** 表头排序状态；null 表示默认顺序 */
   sort?: SortSpec | null
+  /** 表头筛选条件（由主进程注入 WHERE） */
+  filters?: FilterRule[]
 }
 
 /** 分页查询结果（数据库层分页，仅当前页数据到达渲染进程） */

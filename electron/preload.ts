@@ -13,8 +13,8 @@ const api = {
     query: (connId: string, sql: string, readonly?: boolean) =>
       ipcRenderer.invoke('db:query', connId, sql, readonly),
     /** 数据库层分页查询（原始 SELECT 由主进程按方言改写，改写语句不回传前端） */
-    queryPaged: (connId: string, sql: string, page: number, pageSize: number, sort?: { column: string; dir: 'asc' | 'desc' } | null) =>
-      ipcRenderer.invoke('db:queryPaged', connId, sql, page, pageSize, sort),
+    queryPaged: (connId: string, sql: string, page: number, pageSize: number, sort?: { column: string; dir: 'asc' | 'desc' } | null, filters?: import('../src/types').FilterRule[] | null) =>
+      ipcRenderer.invoke('db:queryPaged', connId, sql, page, pageSize, sort, filters),
     /** 停止该连接当前正在执行的 SQL 查询 */
     cancel: (connId: string) => ipcRenderer.invoke('db:cancel', connId),
     listTables: (connId: string) => ipcRenderer.invoke('db:listTables', connId),

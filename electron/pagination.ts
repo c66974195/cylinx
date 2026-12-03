@@ -18,6 +18,7 @@
 import type { DbType } from './dialect'
 import { quoteIdent } from './dialect'
 import { splitSqlStatements } from './sqlSplit'
+import type { FilterRule } from '../src/types'
 
 /** 表头排序状态：升序 / 降序。null 表示无排序，按 SQL 默认顺序 */
 export interface SortState {
@@ -216,6 +217,8 @@ export interface PaginatedSql {
    * 与 countSql 相同则无需重试。
    */
   countSqlFallback: string
+  /** 筛选条件是否真正注入（集合运算等场景会跳过） */
+  filterApplied?: boolean
 }
 
 /**
@@ -232,9 +235,180 @@ export function buildFallbackCountSql(sql: string, type: DbType): string {
   return `SELECT COUNT(*) AS __cylinx_total ${tail}`
 }
 
+/** 需要填写值的筛选操作符（其余为空值/列表类，无需输入） */
+const VALUELESS_OPS = new Set(['is_null', 'not_null', 'is_empty', 'not_empty'])
+
+/** 生成单条筛选条件的 SQL 表达式（列名按方言加引号，值按字面量转义） */
+function ruleExpr(rule: FilterRule, type: DbType): string | null {
+  const col = quoteIdent(type, rule.column)
+  const v = (rule.value ?? '').trim()
+  switch (rule.op) {
+    case '=':
+      return `${col} = ${literal(v)}`
+    case '!=':
+      return `${col} <> ${literal(v)}`
+    case '<':
+    case '<=':
+    case '>':
+    case '>=':
+      return `${col} ${rule.op} ${literal(v)}`
+    case 'contains':
+      return likeContains(col, v, type)
+    case 'not_contains':
+      return `NOT (${likeContains(col, v, type)})`
+    case 'starts_with':
+      return likeStarts(col, v, type)
+    case 'not_starts_with':
+      return `NOT (${likeStarts(col, v, type)})`
+    case 'ends_with':
+      return likeEnds(col, v, type)
+    case 'not_ends_with':
+      return `NOT (${likeEnds(col, v, type)})`
+    case 'is_null':
+      return `${col} IS NULL`
+    case 'not_null':
+      return `${col} IS NOT NULL`
+    case 'is_empty':
+      return `(${col} IS NULL OR ${col} = '')`
+    case 'not_empty':
+      return `(${col} IS NOT NULL AND ${col} <> '')`
+    case 'between': {
+      const v2 = (rule.value2 ?? '').trim()
+      if (!v || !v2) return null
+      return `${col} BETWEEN ${literal(v)} AND ${literal(v2)}`
+    }
+    case 'not_between': {
+      const v2 = (rule.value2 ?? '').trim()
+      if (!v || !v2) return null
+      return `NOT (${col} BETWEEN ${literal(v)} AND ${literal(v2)})`
+    }
+    case 'in_list':
+    case 'not_in_list': {
+      const list = splitList(v)
+      if (!list.length) return null
+      const inExpr = `${col} IN (${list.map((x) => literal(x)).join(', ')})`
+      return rule.op === 'not_in_list' ? `NOT (${inExpr})` : inExpr
+    }
+    default:
+      return null
+  }
+}
+
+/** 字面量：纯数字按数字处理，其余按字符串转义（单引号翻倍，跨方言安全） */
+function literal(v: string): string {
+  if (/^[+-]?\d+(\.\d+)?$/.test(v)) return v
+  return `'${String(v).replace(/'/g, "''")}'`
+}
+
+function splitList(v: string): string[] {
+  return String(v ?? '')
+    .split(/[,，;\n]+/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+}
+
+/** LIKE 通配符转义（仅 MySQL / PostgreSQL 走 LIKE 分支） */
+function likeEscape(v: string): string {
+  return v.replace(/[\\%_]/g, (c) => '\\' + c)
+}
+
+function likeContains(col: string, v: string, type: DbType): string {
+  if (type === 'sqlserver') return `CHARINDEX(${literal(v)}, ${col}) > 0`
+  if (type === 'oracle') return `INSTR(${col}, ${literal(v)}) > 0`
+  return `${col} LIKE ${literal('%' + likeEscape(v) + '%')}`
+}
+
+function likeStarts(col: string, v: string, type: DbType): string {
+  if (type === 'sqlserver') return `LEFT(${col}, ${String(v).length}) = ${literal(v)}`
+  if (type === 'oracle') return `SUBSTR(${col}, 1, ${String(v).length}) = ${literal(v)}`
+  return `${col} LIKE ${literal(likeEscape(v) + '%')}`
+}
+
+function likeEnds(col: string, v: string, type: DbType): string {
+  if (type === 'sqlserver') return `RIGHT(${col}, ${String(v).length}) = ${literal(v)}`
+  if (type === 'oracle') return `SUBSTR(${col}, -${String(v).length}) = ${literal(v)}`
+  return `${col} LIKE ${literal('%' + likeEscape(v))}`
+}
+
+/** 组合多条筛选条件为 WHERE 表达式（首条 join 忽略；未启用或值为空且需要值的条件跳过） */
+export function buildFilterWhere(filters: FilterRule[] | null | undefined, type: DbType): string {
+  const rules = (filters ?? []).filter((f) => f && f.column && f.enabled !== false)
+  if (!rules.length) return ''
+  const parts: Array<{ expr: string; join: 'and' | 'or' }> = []
+  for (const r of rules) {
+    if (!VALUELESS_OPS.has(r.op) && !(r.value ?? '').trim() && !(r.value2 ?? '').trim()) continue
+    const expr = ruleExpr(r, type)
+    if (expr) parts.push({ expr: `(${expr})`, join: r.join })
+  }
+  if (!parts.length) return ''
+  let out = parts[0].expr
+  for (let i = 1; i < parts.length; i++) {
+    out += ` ${parts[i].join === 'or' ? 'OR' : 'AND'} ${parts[i].expr}`
+  }
+  return out
+}
+
+/**
+ * 把筛选条件以顶层 WHERE 形式注入用户 SQL（不改写集合运算查询）。
+ * 注入点取「首个顶层子句关键字」之前；已有 WHERE 时用 AND 追加。
+ */
+export function applyFilters(
+  sql: string,
+  filters: FilterRule[] | null | undefined,
+  type: DbType
+): { sql: string; applied: boolean } {
+  const where = buildFilterWhere(filters, type)
+  if (!where) return { sql, applied: false }
+  const cleaned = stripTrailingLineComment(sql, type)
+  const masked = maskTopLevel(cleaned, hashOpts(type))
+  const re = /\b(where|group\s+by|having|order\s+by|limit|offset|fetch|for\s+update|union|intersect|except)\b/gi
+  const hits: Array<{ i: number; word: string }> = []
+  let m: RegExpExecArray | null
+  while ((m = re.exec(masked)) !== null) hits.push({ i: m.index, word: m[0].toLowerCase().replace(/\s+/g, ' ') })
+  if (!hits.length) return { sql: `${cleaned} WHERE (${where})`, applied: true }
+  const first = hits[0]
+  // 集合运算（UNION / INTERSECT / EXCEPT）不改写：过滤条件作用域无法确定，交由调用方提示未生效
+  if (/^(union|intersect|except)/.test(first.word)) return { sql: cleaned, applied: false }
+  if (first.word.startsWith('where')) {
+    const after = hits.find((h) => h.i > first.i)
+    const cut = after ? after.i : cleaned.length
+    // 整组条件加括号，避免 OR 条件改变原有 WHERE 的优先级
+    return { sql: `${cleaned.slice(0, cut)} AND (${where}) ${cleaned.slice(cut)}`, applied: true }
+  }
+  return { sql: `${cleaned.slice(0, first.i)} WHERE (${where}) ${cleaned.slice(first.i)}`, applied: true }
+}
+
+/** 派生表包装：把筛选作用在查询输出上（可用 SELECT 别名），失败时回退注入式 */
+function applyFilterWrapper(sql: string, filters: FilterRule[], type: DbType): string {
+  const where = buildFilterWhere(filters, type)
+  if (!where) return sql
+  const cleaned = stripTrailingLineComment(sql, type)
+  return `SELECT * FROM (${cleaned}) __cylinx_flt WHERE ${where}`
+}
+
+/**
+ * 生成筛选改写候选 SQL（按优先级）：
+ * 1) 顶层 WHERE 注入（贴近 Navicat 语义，不产生派生表）；
+ * 2) 派生表包装（支持 SELECT 别名过滤）。
+ * 执行方依次尝试，全部失败才报错。
+ */
+export function buildFilterVariants(
+  sql: string,
+  filters: FilterRule[] | null | undefined,
+  type: DbType
+): string[] {
+  if (!filters || !filters.length) return []
+  const out: string[] = []
+  const injected = applyFilters(sql, filters, type)
+  if (injected.applied) out.push(injected.sql)
+  const wrapped = applyFilterWrapper(sql, filters, type)
+  if (wrapped !== sql && !out.includes(wrapped)) out.push(wrapped)
+  return out
+}
+
 /**
  * 把一条只读 SELECT 改造成分页取数 SQL + 计数 SQL。
- * @param sql 单条 SELECT（不含分号也可）
+ * @param sql 单条 SELECT（不含分号也可；筛选改写由 buildFilterVariants 先行处理）
  * @param type 数据库类型
  * @param offset 起始行（0 基）
  * @param limit 每页条数

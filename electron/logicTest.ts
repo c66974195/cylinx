@@ -1345,8 +1345,8 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         readCountValue({ columns: ['COUNT(*)'], rows: [{ 'COUNT(*)': 7 }], hasResult: true, durationMs: 0 }) === 7 &&
         readCountValue({ columns: [], rows: [], hasResult: true, durationMs: 0 }) === -1)
     ok('翻页 COUNT 失败时不覆盖上次有效的 total/totalPages',
-      (read('src/store.ts').match(/total: d\.total >= 0 \? d\.total : s\.total/g) || []).length === 4 &&
-        (read('src/store.ts').match(/totalPages: d\.totalPages >= 0 \? d\.totalPages : s\.totalPages/g) || []).length === 4)
+      (read('src/store.ts').match(/total: d\.total >= 0 \? d\.total : s\.total/g) || []).length === 5 &&
+        (read('src/store.ts').match(/totalPages: d\.totalPages >= 0 \? d\.totalPages : s\.totalPages/g) || []).length === 5)
 
     // 前后端接入（改写后的 SQL 不回传前端展示）
     const pagerIpc = read('electron/ipc.ts')
@@ -2108,12 +2108,12 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
     ok('表头排序：store 有 setSort 且 executeSql 重置 sort、goToPage 透传 sort',
       /async setSort\(sort: SortSpec \| null\)/.test(storeNow) &&
       /setSort: \(sort: SortSpec \| null\)/.test(storeNow) &&
-      /queryPaged\(conn\.id, s\.resultSql, target, s\.pageSize, s\.sort\)/.test(storeNow) &&
+      /queryPaged\(conn\.id, s\.resultSql, target, s\.pageSize, s\.sort, s\.filters\)/.test(storeNow) &&
       /sort: null[\s\S]{0,80}executeSql|executeSql[\s\S]{0,1200}sort: null/.test(storeNow))
     ok('表头排序：db/ipc/preload/api 全链路透传 sort 到 buildPaginatedSql',
-      /buildPaginatedSql\(statements\[0\], type, offset, size, opts\.sort\)/.test(dbNow) &&
-      /queryPaged\(connId, sql, page, pageSize, \{ signal: controller\.signal, sort \}\)/.test(ipcNow2) &&
-      /ipcRenderer\.invoke\('db:queryPaged', connId, sql, page, pageSize, sort\)/.test(preloadNow2) &&
+      /buildPaginatedSql\(variant, type, offset, size, opts\.sort\)/.test(dbNow) &&
+      /queryPaged\(connId, sql, page, pageSize, \{ signal: controller\.signal, sort, filters \}\)/.test(ipcNow2) &&
+      /ipcRenderer\.invoke\('db:queryPaged', connId, sql, page, pageSize, sort, filters\)/.test(preloadNow2) &&
       /sort\?: SortSpec \| null/.test(apiNow2))
     ok('表头排序：⋯ 菜单含升序/降序与冻结左/右（不再有移除排序/取消冻结）',
       /col-sort-btn/.test(rgNow2) && /升序排序/.test(rgNow2) && /降序排序/.test(rgNow2) &&
@@ -2121,6 +2121,57 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
       /冻结当前列（含后面所有列）/.test(rgNow2) &&
       !/移除所有排序/.test(rgNow2) && !/col-sort-item" onClick={doUnfreeze}/.test(rgNow2) &&
       /\.col-sort-menu/.test(cssNow2) && /\.grid-toast/.test(cssNow2))
+    // 表头筛选（Navicat 风格）：⋯ 菜单入口 + 条件条 UI + 主进程注入 WHERE + 全链路透传
+    const pagNow = read('electron/pagination.ts')
+    const dbF = read('electron/db.ts')
+    const apiF = read('src/api.ts')
+    const preF = read('electron/preload.ts')
+    const ipcF = read('electron/ipc.ts')
+    const stF = read('src/store.ts')
+    const rgF = read('src/components/ResultGrid.tsx')
+    const i18nF = read('src/i18n.ts')
+    const cssF = read('src/styles.css')
+    ok('表头筛选：⋯ 菜单入口 + 条件条 UI（草稿/已生效两态）',
+      /sort-ico filter/.test(rgF) && />\{t\('筛选'\)\}</.test(rgF) &&
+      /FILTER_OPS: FilterOp\[\]/.test(rgF) && /openFilter = \(col\?: string\)/.test(rgF) &&
+      /const \[filterOpen, setFilterOpen\]/.test(rgF) && /const \[draft, setDraft\]/.test(rgF) &&
+      /className="filter-bar"/.test(rgF) && /t\('应用筛选'\)/.test(rgF) &&
+      /t\('清除筛选'\)/.test(rgF) && /t\('编辑筛选'\)/.test(rgF) &&
+      /\.filter-bar \{/.test(cssF) && /\.filter-row/.test(cssF))
+    ok('表头筛选：主进程 buildFilterWhere/buildFilterVariants 生成 WHERE 并包装查询',
+      /export function buildFilterWhere\(/.test(pagNow) &&
+      /export function buildFilterVariants\(/.test(pagNow) &&
+      /export function applyFilters\(/.test(pagNow) &&
+      /quoteIdent\(type, rule\.column\)/.test(pagNow) &&
+      /likeEscape\(/.test(pagNow) &&
+      /__cylinx_flt/.test(pagNow))
+    ok('表头筛选：queryPaged 依次尝试注入/包装候选并回传 filterApplied',
+      /buildFilterVariants\(statements\[0\], opts\.filters, type\)/.test(dbF) &&
+      /filterApplied: filterVariants\.length > 0/.test(dbF) &&
+      /for \(const candidate of filterVariantsSql\)/.test(dbF) &&
+      /opts\.filters/.test(dbF))
+    ok('表头筛选：api/preload/ipc 透传 filters',
+      /filters\?: FilterRule\[\] \| null/.test(apiF) &&
+      /invoke\('db:queryPaged', connId, sql, page, pageSize, sort, filters\)/.test(preF) &&
+      /filters\?: import\('\.\.\/src\/types'\)\.FilterRule\[\] \| null/.test(ipcF) &&
+      /filters\?: (import\('\.\.\/src\/types'\)\.)?FilterRule\[\] \| null/.test(ipcF))
+    ok('表头筛选：store 有 applyFilters/clearFilters，executeSql 重置，查询携带 filters',
+      /async applyFilters\(next: FilterRule\[\]\)/.test(stF) &&
+      /async clearFilters\(\)/.test(stF) &&
+      /applyFilters: \(next: FilterRule\[\]\) => Promise<void>/.test(stF) &&
+      /api\.db\.queryPaged\(conn\.id, t, 1, get\(\)\.pageSize, null, null\)/.test(stF) &&
+      /api\.db\.queryPaged\(conn\.id, s\.resultSql, 1, s\.pageSize, effective, s\.filters\)/.test(stF) &&
+      /api\.db\.queryPaged\(conn\.id, s\.resultSql, s\.page, s\.pageSize, s\.sort, s\.filters\)/.test(stF) &&
+      /filters: \[\]/.test(stF) &&
+      /filters: snap\.filters \?\? \[\]/.test(stF))
+    ok('表头筛选：文案与样式齐全（含操作符/组合词/警告）',
+      /'筛选': 'Filter'/.test(i18nF) && /'包含': 'contains'/.test(i18nF) &&
+      /'是 null': 'is null'/.test(i18nF) && /'不在列表': 'not in list'/.test(i18nF) &&
+      /'并且': 'and'/.test(i18nF) && /'或者': 'or'/.test(i18nF) &&
+      /'应用筛选': 'Apply filter'/.test(i18nF) &&
+      /\.filter-bar-head/.test(cssF) && /\.filter-icon-btn/.test(cssF) &&
+      /\.pager-btn\.primary/.test(cssF))
+
     ok('使用列排序时：新增行旁高亮显示「取消排序」',
       /\{sort \? \(/.test(read('src/components/ResultGrid.tsx')) &&
         /sort-clear-btn/.test(read('src/components/ResultGrid.tsx')) &&
@@ -2908,7 +2959,7 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
           /const loc: 'zh-CN' \| 'en' = uiLocale === 'en' \? 'en' : 'zh-CN'/.test(ipc) &&
           /Answer in English using this structure/.test(ipc) &&
           /请按以下结构用中文回答/.test(ipc) &&
-          /explainError: \(connId: string, sql: string, error: string, llm: any, locale\?: string\)/.test(pre) &&
+          /explainError: \(connId: string, sql: string, error: string, llm: any, dbType\?: string, locale\?: string\)/.test(pre) &&
           /api\.ai\.explainError\([\s\S]{0,220}?get\(\)\.locale/.test(st)
       })())
     ok('写操作/批量确认也传界面语言：执行结果回填与续写总结不漏中文',

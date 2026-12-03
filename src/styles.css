@@ -4770,6 +4770,153 @@ body.resizing-column * {
   margin: 4px 5px;
   background: var(--sb-line);
 }
+/* 表头筛选条（Navicat 风格条件栏） */
+.filter-bar {
+  flex: none;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--sb-line);
+  background: var(--bg2, var(--bg));
+}
+.filter-bar-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.filter-bar-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.filter-bar-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 6px;
+}
+.filter-warn {
+  margin-top: 6px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: rgba(239, 107, 107, 0.12);
+  border: 1px solid rgba(239, 107, 107, 0.4);
+  color: #ef6b6b;
+  font-size: 12px;
+}
+.filter-rows {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.filter-row input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.filter-row select,
+.filter-row input.filter-val {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg3);
+  color: var(--text);
+  font-size: 12px;
+}
+.filter-row select.filter-join {
+  width: 66px;
+}
+.filter-row select.filter-col {
+  min-width: 130px;
+  max-width: 220px;
+}
+.filter-row select.filter-op {
+  min-width: 110px;
+}
+.filter-row input.filter-val {
+  width: 150px;
+}
+.filter-noval {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 0 4px;
+}
+.filter-icon-btn {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg3);
+  color: var(--text-dim);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.filter-icon-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.filter-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.filter-icon-btn:disabled:hover {
+  border-color: var(--border);
+  color: var(--text-dim);
+}
+.filter-icon-btn.danger:hover {
+  border-color: #ef6b6b;
+  color: #ef6b6b;
+}
+.filter-row.ro {
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+.filter-row.ro input[type='checkbox'] {
+  cursor: default;
+}
+.filter-static-join {
+  min-width: 44px;
+  color: var(--muted);
+}
+.filter-static-col {
+  font-weight: 600;
+  color: var(--text);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.filter-static-op {
+  color: var(--accent);
+}
+.filter-static-val {
+  color: var(--text-dim);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pager-btn.tiny {
+  padding: 2px 8px;
+  font-size: 11.5px;
+}
+.pager-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.pager-btn.primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
 /* 「即将实现」轻提示 */
 .grid-toast {
   position: fixed;

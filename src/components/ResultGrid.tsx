@@ -5,6 +5,7 @@ import { ExportInsertModal, guessTableFromSql } from './ExportInsertModal'
 import { isSqlConn, normalizeDbType } from '../connType'
 import { formatDateTimeValue } from '../util'
 import { t } from '../i18n'
+import type { FilterRule, FilterOp } from '../types'
 
 function cellText(v: any): string {
   if (v === null || v === undefined) return 'NULL'
@@ -15,6 +16,52 @@ function cellText(v: any): string {
 }
 
 const PAGE_SIZE_OPTIONS = [50, 100, 200, 500, 1000]
+
+/** 筛选操作符（顺序与文案对齐 Navicat 表头筛选菜单） */
+const FILTER_OPS: FilterOp[] = [
+  '=', '!=', '<', '<=', '>', '>=',
+  'contains', 'not_contains', 'starts_with', 'not_starts_with', 'ends_with', 'not_ends_with',
+  'is_null', 'not_null', 'is_empty', 'not_empty',
+  'between', 'not_between', 'in_list', 'not_in_list'
+]
+/** 无需填写值的操作符 */
+const FILTER_NO_VALUE_OPS = new Set<FilterOp>(['is_null', 'not_null', 'is_empty', 'not_empty'])
+/** 需要两个值的操作符 */
+const FILTER_TWO_VALUE_OPS = new Set<FilterOp>(['between', 'not_between'])
+/** 值按逗号/换行分隔成列表的操作符 */
+const FILTER_LIST_OPS = new Set<FilterOp>(['in_list', 'not_in_list'])
+
+function filterOpLabel(op: FilterOp): string {
+  switch (op) {
+    case '=': return '='
+    case '!=': return '!='
+    case '<': return '<'
+    case '<=': return '<='
+    case '>': return '>'
+    case '>=': return '>='
+    case 'contains': return t('包含')
+    case 'not_contains': return t('不包含')
+    case 'starts_with': return t('开头是')
+    case 'not_starts_with': return t('开头不是')
+    case 'ends_with': return t('结尾是')
+    case 'not_ends_with': return t('结尾不是')
+    case 'is_null': return t('是 null')
+    case 'not_null': return t('不是 null')
+    case 'is_empty': return t('是空的')
+    case 'not_empty': return t('是非空的')
+    case 'between': return t('介于')
+    case 'not_between': return t('不介于')
+    case 'in_list': return t('在列表')
+    case 'not_in_list': return t('不在列表')
+    default: return op
+  }
+}
+
+let filterSeq = 0
+function newFilterRule(column: string, join: 'and' | 'or' = 'and'): FilterRule {
+  filterSeq += 1
+  return { id: `flt-${Date.now()}-${filterSeq}`, column, op: '=', value: '', join, enabled: true }
+}
 
 /**
  * 编辑态单元格：输入时只更新本地草稿（dirty），不保存；
@@ -145,6 +192,8 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
   const deleteSelectedRows = useStore((s) => s.deleteSelectedRows)
   const discardEdits = useStore((s) => s.discardEdits)
   const sort = useStore((s) => s.sort)
+  const filters = useStore((s) => s.filters)
+  const applyFilters = useStore((s) => s.applyFilters)
   const resultSql = useStore((s) => s.resultSql)
   const refreshResult = useStore((s) => s.refreshResult)
   const activeConn = useStore((s) => s.activeConn)
@@ -164,6 +213,9 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
   const [menuCol, setMenuCol] = useState<string | null>(null)
   const [menuPos, setMenuPos] = useState({ x: 0, y: 0 })
   const [toast, setToast] = useState<string | null>(null)
+  // 表头筛选面板：filterOpen 时编辑草稿（draft），关闭时展示已生效条件（filters）
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [draft, setDraft] = useState<FilterRule[]>([])
 
   // 点击菜单外部关闭；Esc 关闭
   useEffect(() => {
@@ -171,15 +223,16 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
     const onDown = (e: MouseEvent) => {
       const t = e.target as HTMLElement
       if (!t.closest('.col-sort-menu') && !t.closest('.col-sort-btn')) setMenuCol(null)
+      if (filterOpen && !t.closest('.filter-bar') && !t.closest('.col-sort-btn')) setFilterOpen(false)
     }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuCol(null) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenuCol(null); setFilterOpen(false) } }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
     }
-  }, [menuCol])
+  }, [menuCol, filterOpen])
 
   // 短暂的「即将实现」提示
   useEffect(() => {
@@ -261,6 +314,49 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
     if (idx < 0) return
     patchResultTab(activeResultTabId, { frozenLeft: [], frozenRight: columns.slice(idx) })
     setMenuCol(null)
+  }
+
+  /** 打开表头筛选面板：以当前列新增一条条件（同列条件已存在则直接编辑） */
+  const openFilter = (col?: string) => {
+    setMenuCol(null)
+    const base = filters.length ? filters.map((r) => ({ ...r })) : []
+    if (col && !base.some((r) => r.column === col)) base.push(newFilterRule(col))
+    setDraft(base)
+    setFilterOpen(true)
+  }
+
+  const patchDraftRule = (id: string, patch: Partial<FilterRule>) =>
+    setDraft((d) => d.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+
+  const removeDraftRule = (id: string) => setDraft((d) => d.filter((r) => r.id !== id))
+
+  const moveDraftRule = (id: string, dir: -1 | 1) =>
+    setDraft((d) => {
+      const i = d.findIndex((r) => r.id === id)
+      const j = i + dir
+      if (i < 0 || j < 0 || j >= d.length) return d
+      const next = [...d]
+      const [item] = next.splice(i, 1)
+      next.splice(j, 0, item)
+      return next
+    })
+
+  const addDraftRule = () => setDraft((d) => [...d, newFilterRule(columns[0] ?? '')])
+
+  /** 移除一条已生效条件：直接重新查询（保留其余条件） */
+  const removeAppliedRule = (id: string) => {
+    void applyFilters(filters.filter((f) => f.id !== id))
+  }
+
+  const doApplyFilter = () => {
+    void applyFilters(draft)
+    setFilterOpen(false)
+  }
+
+  const doClearFilter = () => {
+    setDraft([])
+    void applyFilters([])
+    setFilterOpen(false)
   }
 
   const doUnfreeze = () => {
@@ -474,6 +570,126 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
           </span>
         ) : null}
       </div>
+      {/* 表头筛选条（Navicat 风格）：展示/编辑筛选条件，条件由主进程注入 WHERE */}
+      {isSqlConn(activeConn) && (filterOpen || filters.length) ? (
+        <div className="filter-bar">
+          <div className="filter-bar-head">
+            <span className="filter-bar-title">{t('筛选')}</span>
+            <span className="muted small">
+              {filterOpen
+                ? t('条件之间用「并且 / 或者」组合，顺序影响组合结果；点击「应用筛选」后对全部数据生效')
+                : t('当前结果已按以下条件筛选')}
+            </span>
+            <span className="filter-bar-actions">
+              {filterOpen ? (
+                <>
+                  <button className="pager-btn tiny" onClick={addDraftRule}>＋ {t('添加条件')}</button>
+                  <button className="pager-btn tiny primary" onClick={doApplyFilter}>{t('应用筛选')}</button>
+                  <button className="pager-btn tiny" onClick={doClearFilter}>{t('清除筛选')}</button>
+                </>
+              ) : (
+                <button className="pager-btn tiny" onClick={() => openFilter()}>{t('编辑筛选')}</button>
+              )}
+            </span>
+          </div>
+          {filters.length && result?.filterApplied === false ? (
+            <div className="filter-warn">{t('⚠ 该查询无法注入筛选条件，筛选未生效（可尝试用 SELECT 别名或单表查询）')}</div>
+          ) : null}
+          <div className="filter-rows">
+            {(filterOpen ? draft : filters).map((r, i) => (
+              filterOpen ? (
+                <div className="filter-row" key={r.id}>
+                  <input
+                    type="checkbox"
+                    checked={r.enabled}
+                    onChange={(e) => patchDraftRule(r.id, { enabled: e.target.checked })}
+                    title={t('启用该条件')}
+                  />
+                  {i > 0 ? (
+                    <select
+                      className="filter-join"
+                      value={r.join}
+                      onChange={(e) => patchDraftRule(r.id, { join: e.target.value as 'and' | 'or' })}
+                      title={t('与前一条条件的组合方式')}
+                    >
+                      <option value="and">{t('并且')}</option>
+                      <option value="or">{t('或者')}</option>
+                    </select>
+                  ) : null}
+                  <select
+                    className="filter-col"
+                    value={r.column}
+                    onChange={(e) => patchDraftRule(r.id, { column: e.target.value })}
+                  >
+                    {columns.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <select
+                    className="filter-op"
+                    value={r.op}
+                    onChange={(e) => patchDraftRule(r.id, { op: e.target.value as FilterOp })}
+                  >
+                    {FILTER_OPS.map((op) => <option key={op} value={op}>{filterOpLabel(op)}</option>)}
+                  </select>
+                  {FILTER_NO_VALUE_OPS.has(r.op) ? (
+                    <span className="filter-noval">{t('无需填写')}</span>
+                  ) : FILTER_TWO_VALUE_OPS.has(r.op) ? (
+                    <>
+                      <input
+                        className="filter-val"
+                        value={r.value ?? ''}
+                        placeholder={t('最小值')}
+                        onChange={(e) => patchDraftRule(r.id, { value: e.target.value })}
+                      />
+                      <input
+                        className="filter-val"
+                        value={r.value2 ?? ''}
+                        placeholder={t('最大值')}
+                        onChange={(e) => patchDraftRule(r.id, { value2: e.target.value })}
+                      />
+                    </>
+                  ) : (
+                    <input
+                      className="filter-val"
+                      value={r.value ?? ''}
+                      placeholder={FILTER_LIST_OPS.has(r.op) ? t('多个值用逗号分隔') : t('值')}
+                      onChange={(e) => patchDraftRule(r.id, { value: e.target.value })}
+                    />
+                  )}
+                  <button
+                    className="filter-icon-btn"
+                    disabled={i === 0}
+                    onClick={() => moveDraftRule(r.id, -1)}
+                    title={i === 0 ? t('已经是第一条') : t('上移')}
+                  >↑</button>
+                  <button
+                    className="filter-icon-btn"
+                    disabled={i === draft.length - 1}
+                    onClick={() => moveDraftRule(r.id, 1)}
+                    title={i === draft.length - 1 ? t('已经是最后一条') : t('下移')}
+                  >↓</button>
+                  <button className="filter-icon-btn danger" onClick={() => removeDraftRule(r.id)} title={t('移除条件')}>✕</button>
+                </div>
+              ) : (
+                <div className="filter-row ro" key={r.id}>
+                  <input type="checkbox" checked={r.enabled} disabled title={t('启用该条件')} />
+                  <span className="filter-static-join">{i > 0 ? (r.join === 'or' ? t('或者') : t('并且')) : ''}</span>
+                  <span className="filter-static-col" title={r.column}>{r.column}</span>
+                  <span className="filter-static-op">{filterOpLabel(r.op)}</span>
+                  <span className="filter-static-val">
+                    {FILTER_NO_VALUE_OPS.has(r.op)
+                      ? ''
+                      : r.value2
+                        ? `${r.value ?? ''} ~ ${r.value2}`
+                        : (r.value ?? '')}
+                  </span>
+                  <button className="filter-icon-btn danger" onClick={() => removeAppliedRule(r.id)} title={t('移除条件')}>✕</button>
+                </div>
+              )
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div className="grid-scroll">
         <table className="grid">
           <thead>
@@ -670,6 +886,12 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
             <span className="sort-ico desc">≡<span className="sort-arrow">↓</span></span>
             <span>{t('降序排序')}</span>
           </button>
+          {isSqlConn(activeConn) ? (
+            <button className="col-sort-item" onClick={() => openFilter(menuCol ?? undefined)}>
+              <span className="sort-ico filter">⌲</span>
+              <span>{t('筛选')}</span>
+            </button>
+          ) : null}
           <div className="col-sort-sep" />
           <button className="col-sort-item" onClick={doFreezeLeft}>
             <span className="sort-ico freeze">⇤</span>

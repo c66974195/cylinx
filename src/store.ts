@@ -28,7 +28,8 @@ import type {
   TableSchema,
   Attachment,
   ThemeMode,
-  SortSpec
+  SortSpec,
+  FilterRule
 } from './types'
 import { FREE_MODEL_BASE_URL, FREE_MODEL_GROUP, WORKBUDDY_CN_BASE_URL, WORKBUDDY_GLOBAL_BASE_URL } from './types'
 
@@ -75,6 +76,7 @@ export interface ResultTab {
   totalPages: number
   paged: boolean
   sort: SortSpec | null
+  filters: FilterRule[]
   editable: EditableState | null
   /** 该标签是否正在执行查询（用于显示「数据查询中…」，并发时各标签独立） */
   running: boolean
@@ -98,6 +100,7 @@ function emptyResultTab(id: string, title: string, sql: string | null): ResultTa
     totalPages: 1,
     paged: false,
     sort: null,
+    filters: [],
     editable: null,
     running: false,
     frozenLeft: [],
@@ -123,6 +126,8 @@ export interface WorkspaceSnapshot {
   paged: boolean
   /** 表头排序状态（对全部数据排序）；null 为默认顺序 */
   sort: SortSpec | null
+  /** 表头筛选条件（由主进程注入 WHERE） */
+  filters: FilterRule[]
   /** 结果表手动调整过的列宽（按列名保存，单位 px）；未设置的列保持自动宽度 */
   columnWidths: Record<string, number>
   editable: EditableState | null
@@ -171,6 +176,7 @@ function emptyWorkspaceSnapshot(): WorkspaceSnapshot {
     totalPages: 1,
     paged: false,
     sort: null,
+    filters: [],
     columnWidths: {},
     editable: null,
     resultTabs: [],
@@ -205,6 +211,7 @@ function snapshotWorkspace(s: State): WorkspaceSnapshot {
     totalPages: s.totalPages,
     paged: s.paged,
     sort: s.sort,
+    filters: s.filters,
     columnWidths: s.columnWidths,
     editable: s.editable,
     resultTabs: s.resultTabs,
@@ -232,6 +239,7 @@ function applyWorkspaceSnapshot(snap: WorkspaceSnapshot): Partial<State> {
   const e = snap.editable
   return {
     ...snap,
+    filters: snap.filters ?? [],
       chatScrollLocked: false,
   aiRunning: false,
     runningSql: false,
@@ -417,6 +425,8 @@ interface State {
   paged: boolean
   /** 表头排序状态（对全部数据排序，由主进程注入 ORDER BY）；null 为默认顺序 */
   sort: SortSpec | null
+  /** 表头筛选条件（由主进程注入 WHERE）；空数组表示未筛选 */
+  filters: FilterRule[]
   /** 结果表手动调整过的列宽（按列名保存，单位 px）；未设置的列保持自动宽度 */
   columnWidths: Record<string, number>
   /** 单表查询结果的行编辑状态；null 表示当前结果不可编辑 */
@@ -566,6 +576,10 @@ interface State {
   setPageSize: (size: number) => Promise<void>
   /** 表头排序：对全部数据按列升/降序重新取第 1 页；传 null 移除排序恢复默认 */
   setSort: (sort: SortSpec | null) => Promise<void>
+  /** 表头筛选：应用条件列表（空数组清除），重新取第 1 页 */
+  applyFilters: (next: FilterRule[]) => Promise<void>
+  /** 清除当前结果的全部筛选条件 */
+  clearFilters: () => Promise<void>
   /** 手动调整结果表列宽；width 传 null 表示恢复自动宽度 */
   setColumnWidth: (column: string, width: number | null) => void
   /** 重新识别当前结果是否单表查询并加载表结构（执行/翻页后自动调用） */
@@ -818,6 +832,7 @@ export const useStore = create<State>((set, get) => ({
   totalPages: 1,
   paged: false,
   sort: null,
+  filters: [],
   columnWidths: {},
   editable: null,
   resultTabs: [],
@@ -881,6 +896,7 @@ export const useStore = create<State>((set, get) => ({
         totalPages: 1,
         paged: false,
         sort: null,
+        filters: [],
         columnWidths: {},
         editable: null,
         resultTabs: [],
@@ -1340,7 +1356,7 @@ export const useStore = create<State>((set, get) => ({
     set({ aiError: null, aiSuccess: false, chatScrollLocked: true })
     const isActive = () => get().activeResultTabId === tabId
     try {
-      const res = await api.db.queryPaged(conn.id, t, 1, get().pageSize)
+      const res = await api.db.queryPaged(conn.id, t, 1, get().pageSize, null, null)
       if (executionStopped) return tabId
       if (!res.ok) throw new Error(res.error)
       const d = res.data!
@@ -1357,7 +1373,8 @@ export const useStore = create<State>((set, get) => ({
         total: total_,
         totalPages: totalPages_,
         paged: paged_,
-        sort: null
+        sort: null,
+        filters: []
       })
       // 只有当前活动标签才同步到全局镜像，避免并发时互相覆盖
       if (isActive()) {
@@ -1375,7 +1392,8 @@ export const useStore = create<State>((set, get) => ({
           total: total_,
           totalPages: totalPages_,
           paged: paged_,
-          sort: null
+          sort: null,
+          filters: []
         })
         if (d.hasResult) set({ aiData: { columns: d.columns, rows: d.rows } })
         await get().syncEditable()
@@ -1531,6 +1549,7 @@ export const useStore = create<State>((set, get) => ({
       totalPages: tab.totalPages,
       paged: tab.paged,
       sort: tab.sort,
+      filters: tab.filters ? [...tab.filters] : [],
       editable: tab.editable ? { ...tab.editable, saving: false, activeRow: null, focus: null } : null
     })
   },
@@ -1636,7 +1655,7 @@ export const useStore = create<State>((set, get) => ({
     if (s.totalPages >= 0 && target > s.totalPages) return
     set({ runningSql: true, resultError: null })
     try {
-      const res = await api.db.queryPaged(conn.id, s.resultSql, target, s.pageSize, s.sort)
+      const res = await api.db.queryPaged(conn.id, s.resultSql, target, s.pageSize, s.sort, s.filters)
       if (!res.ok) throw new Error(res.error)
       const d = res.data!
       set({
@@ -1663,7 +1682,7 @@ export const useStore = create<State>((set, get) => ({
     if (s.aiRunning && !force) return
     set({ runningSql: true, resultError: null })
     try {
-      const res = await api.db.queryPaged(conn.id, s.resultSql, s.page, s.pageSize, s.sort)
+      const res = await api.db.queryPaged(conn.id, s.resultSql, s.page, s.pageSize, s.sort, s.filters)
       if (!res.ok) throw new Error(res.error)
       const d = res.data!
       set({
@@ -1720,7 +1739,7 @@ export const useStore = create<State>((set, get) => ({
       : sort
     set({ sort: effective, page: 1, runningSql: true, resultError: null })
     try {
-      const res = await api.db.queryPaged(conn.id, s.resultSql, 1, s.pageSize, effective)
+      const res = await api.db.queryPaged(conn.id, s.resultSql, 1, s.pageSize, effective, s.filters)
       if (!res.ok) throw new Error(res.error)
       const d = res.data!
       set({
@@ -1738,6 +1757,43 @@ export const useStore = create<State>((set, get) => ({
       set({ runningSql: false })
       await get().persistAi()
     }
+  },
+
+  /**
+   * 表头筛选：应用筛选条件列表（空数组表示清除）。条件由主进程注入 WHERE，
+   * 对全部数据生效（与排序、分页一致），重新取第 1 页。
+   */
+  async applyFilters(next: FilterRule[]) {
+    const s = get()
+    const conn = s.activeConn
+    const rules = (next ?? []).filter((f) => f && f.column && f.op)
+    if (!conn || !s.resultSql || s.runningSql || s.aiRunning) return
+    set({ filters: rules, page: 1, runningSql: true, resultError: null })
+    try {
+      const res = await api.db.queryPaged(conn.id, s.resultSql, 1, s.pageSize, s.sort, rules)
+      if (!res.ok) throw new Error(res.error)
+      const d = res.data!
+      set({
+        result: d,
+        page: d.page ?? 1,
+        total: d.total >= 0 ? d.total : s.total,
+        totalPages: d.totalPages >= 0 ? d.totalPages : s.totalPages,
+        paged: d.paged ?? s.paged
+      })
+      if (d.hasResult) set({ aiData: { columns: d.columns, rows: d.rows } })
+      await get().syncEditable()
+    } catch (e: any) {
+      // 筛选改写失败（如列名歧义）：回退到第 1 页之前的状态，保留原结果与筛选条件，仅提示错误
+      set({ resultError: e?.message ?? String(e), filters: s.filters, page: s.page, total: s.total, totalPages: s.totalPages, paged: s.paged })
+    } finally {
+      set({ runningSql: false })
+      await get().persistAi()
+    }
+  },
+
+  /** 清除当前结果的全部筛选条件 */
+  async clearFilters() {
+    await get().applyFilters([])
   },
 
   async syncEditable() {
@@ -2034,7 +2090,7 @@ export const useStore = create<State>((set, get) => ({
     if (!conn || !s.resultSql) return
     if (cur) set({ editable: { ...cur, saving: true } })
     try {
-      const res = await api.db.queryPaged(conn.id, s.resultSql, s.page, s.pageSize, s.sort)
+      const res = await api.db.queryPaged(conn.id, s.resultSql, s.page, s.pageSize, s.sort, s.filters)
       if (!res.ok) throw new Error(res.error)
       const d = res.data!
       set({
@@ -2782,6 +2838,7 @@ useStore.subscribe((s, prev) => {
     s.totalPages !== prev.totalPages ||
     s.paged !== prev.paged ||
     s.sort !== prev.sort ||
+    s.filters !== prev.filters ||
     s.editable !== prev.editable
   if (!changed) return
   const id = s.activeResultTabId
@@ -2799,6 +2856,7 @@ useStore.subscribe((s, prev) => {
             totalPages: st.totalPages,
             paged: st.paged,
             sort: st.sort,
+            filters: st.filters,
             editable: st.editable
           }
         : t

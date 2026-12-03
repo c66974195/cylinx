@@ -14,7 +14,8 @@ import type {
   TableSchema,
   PagedQueryResult,
   QuerySnapshot,
-  SortSpec
+  SortSpec,
+  FilterRule
 } from './types'
 
 /** 写操作确认结果：approveWrite / approveTableBatch 共用返回结构 */
@@ -69,7 +70,8 @@ export interface Api {
       sql: string,
       page: number,
       pageSize: number,
-      sort?: SortSpec | null
+      sort?: SortSpec | null,
+      filters?: FilterRule[] | null
     ) => Promise<{ ok: boolean; data?: PagedQueryResult; error?: string }>
     /** 停止该连接当前正在执行的 SQL 查询 */
     cancel: (connId: string) => Promise<{ ok: boolean; data?: boolean; error?: string }>
