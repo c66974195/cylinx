@@ -106,15 +106,27 @@ export function shortLabel(text: string | undefined, max = 24): string {
  * 实际上任务已经跑完，因此统一改为「任务完成」。
  */
 export const TASK_DONE_TEXT = '任务完成'
+export const TASK_DONE_TEXT_EN = 'Task complete'
+
+/** 界面语言（与 electron/aiAgent.ts 的 Locale 保持一致；此处内联以避免反向依赖） */
+export type UiLocale = 'zh-CN' | 'en'
+
+/** 取当前语言的「任务完成」哨兵文案 */
+export function taskDoneText(locale: UiLocale = 'zh-CN'): string {
+  return locale === 'en' ? TASK_DONE_TEXT_EN : TASK_DONE_TEXT
+}
 
 /** 归一化最终回答：有实质内容原样保留，空白内容回退为「任务完成」 */
-export function normalizeFinalAnswer(content: string | null | undefined): string {
-  return content && content.trim() ? content : TASK_DONE_TEXT
+export function normalizeFinalAnswer(
+  content: string | null | undefined,
+  locale: UiLocale = 'zh-CN'
+): string {
+  return content && content.trim() ? content : taskDoneText(locale)
 }
 
 /** 判断回答是否为「任务完成」占位（渲染层据此不套用 AI 回答气泡、不提供复制） */
-export function isDoneOnly(text: string | null | undefined): boolean {
-  return (text ?? '').trim() === TASK_DONE_TEXT
+export function isDoneOnly(text: string | null | undefined, locale: UiLocale = 'zh-CN'): boolean {
+  return (text ?? '').trim() === taskDoneText(locale)
 }
 
 /**

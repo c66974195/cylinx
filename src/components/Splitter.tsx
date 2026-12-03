@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { t } from '../i18n'
 
 export type SplitterAxis = 'x' | 'y'
 
@@ -125,7 +126,7 @@ export function Splitter({
       role="separator"
       aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'}
       aria-valuenow={Math.round(size)}
-      title="拖动调整大小"
+      title={t('拖动调整大小')}
     />
   )
 }

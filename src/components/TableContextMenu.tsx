@@ -1,4 +1,5 @@
 import { type MouseEvent } from 'react'
+import { t } from '../i18n'
 import { useMenuPosition } from './useMenuPosition'
 
 /** 表右键菜单动作（均显式携带目标表名，避免依赖会被菜单关闭清空的上下文状态） */
@@ -54,7 +55,7 @@ export function TableContextMenu({ table, x, y, onClose, action }: Props) {
         <div className="ctx-title" title={table}>
           {table}
         </div>
-        <div className="ctx-item" onClick={run((t) => action.onCopy(t))} title="复制表名到剪贴板">
+        <div className="ctx-item" onClick={run((t) => action.onCopy(t))} title={t('复制表名到剪贴板')}>
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
             <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
             <path d="M10.5 3.5v-1a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 2.5v5A1.5 1.5 0 0 0 4 9h1" />
@@ -71,7 +72,7 @@ export function TableContextMenu({ table, x, y, onClose, action }: Props) {
         <div
           className="ctx-item"
           onClick={run((t) => action.onExport(t, 'structure'))}
-          title="生成 CREATE TABLE 脚本（不含数据）"
+          title={t('生成 CREATE TABLE 脚本（不含数据）')}
         >
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
             <path d="M8 2.5v7M5.3 7.2 8 9.9l2.7-2.7" />
@@ -82,7 +83,7 @@ export function TableContextMenu({ table, x, y, onClose, action }: Props) {
         <div
           className="ctx-item"
           onClick={run((t) => action.onExport(t, 'data'))}
-          title="只生成 INSERT 语句（不含建表，用于导入到已有同名表）"
+          title={t('只生成 INSERT 语句（不含建表，用于导入到已有同名表）')}
         >
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3.5 8h9M5.8 5.5 3.5 8l2.3 2.5M10.2 5.5 12.5 8l-2.3 2.5" />
@@ -92,7 +93,7 @@ export function TableContextMenu({ table, x, y, onClose, action }: Props) {
         <div
           className="ctx-item"
           onClick={run((t) => action.onExport(t, 'structure-data'))}
-          title="生成 CREATE TABLE + INSERT 脚本（含全表数据）"
+          title={t('生成 CREATE TABLE + INSERT 脚本（含全表数据）')}
         >
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
             <ellipse cx="8" cy="3.6" rx="5.3" ry="2" />

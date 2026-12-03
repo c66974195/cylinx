@@ -56,10 +56,11 @@ const api = {
       sql: string,
       dbType?: string,
       contextWindow?: number,
-      decisions?: Array<{ toolCallId: string; run: boolean; sql: string }>
-    ) => ipcRenderer.invoke('ai:approveWrite', connId, sql, dbType, contextWindow, decisions),
-    explainError: (connId: string, sql: string, error: string, llm: any) =>
-      ipcRenderer.invoke('ai:explainError', connId, sql, error, llm),
+      decisions?: Array<{ toolCallId: string; run: boolean; sql: string }>,
+      locale?: string
+    ) => ipcRenderer.invoke('ai:approveWrite', connId, sql, dbType, contextWindow, decisions, locale),
+    explainError: (connId: string, sql: string, error: string, llm: any, locale?: string) =>
+      ipcRenderer.invoke('ai:explainError', connId, sql, error, llm, undefined, locale),
     reset: (connId: string) => ipcRenderer.invoke('ai:reset', connId),
     /** 清空指定连接的模型调用缓存（清空对话时调用） */
     clearCache: (connId: string) => ipcRenderer.invoke('ai:clearCache', connId),
@@ -72,8 +73,9 @@ const api = {
       operation: string,
       tables: string[],
       dbType?: string,
-      contextWindow?: number
-    ) => ipcRenderer.invoke('ai:approveTableBatch', connId, operation, tables, dbType, contextWindow),
+      contextWindow?: number,
+      locale?: string
+    ) => ipcRenderer.invoke('ai:approveTableBatch', connId, operation, tables, dbType, contextWindow, locale),
     /** 停止该连接当前正在执行的 AI 任务 / 写操作确认执行 */
     cancel: (connId: string) => ipcRenderer.invoke('ai:cancel', connId),
     loadHistory: (connId: string) => ipcRenderer.invoke('ai:loadHistory', connId),
@@ -84,7 +86,7 @@ const api = {
     refreshWorkbuddyAccount: (accountId: string) => ipcRenderer.invoke('ai:refreshWorkbuddyAccount', accountId),
     workbuddyCredits: (accountId: string) => ipcRenderer.invoke('ai:workbuddyCredits', accountId),
     setActiveModel: (modelId: string) => ipcRenderer.invoke('ai:setActiveModel', modelId),
-    testModel: (llm: any) => ipcRenderer.invoke('ai:testModel', llm),
+    testModel: (llm: any, locale?: string) => ipcRenderer.invoke('ai:testModel', llm, locale),
     // 注册 AI 流式步骤回调
     onStep: (cb: (step: any) => void) => {
       const listener = (_e: any, step: any) => cb(step)
@@ -103,7 +105,9 @@ const api = {
     /** 导出查询结果为 Excel（弹出系统另存为对话框） */
     exportExcel: (columns: string[], rows: any[], defaultFilename?: string) =>
       ipcRenderer.invoke('app:exportExcel', columns, rows, defaultFilename),
-    platform: process.platform
+    platform: process.platform,
+    /** 同步界面语言到主进程，用于英文 IPC 错误文案 */
+    setLocale: (locale: 'zh-CN' | 'en') => ipcRenderer.invoke('app:setLocale', locale)
   },
   // Windows 无边框窗口控制（仅 Windows 生效）
   win: {

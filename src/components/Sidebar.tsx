@@ -7,6 +7,7 @@ import { TableEditorModal } from './TableEditorModal'
 import { RenameModal } from './RenameModal'
 import { SqlPreviewModal } from './SqlPreviewModal'
 import { copyToClipboard } from '../util'
+import { t, t as tr } from '../i18n'
 
 /** 旧数据可能缺省 type，展示时兜底为 MySQL */
 function typeLabel(c: ConnectionProfile): string {
@@ -186,7 +187,7 @@ export function Sidebar() {
     try {
       const schema = await getTableSchema(table)
       if (!schema) {
-        setEditorError('无法读取该表的结构信息')
+        setEditorError(t('无法读取该表的结构信息'))
         return
       }
       setEditorSchema(schema)
@@ -199,9 +200,9 @@ export function Sidebar() {
 
   const submitEditor = async (before: TableSchema, after: TableSchema) => {
     const table = editorTable
-    if (!table) throw new Error('未找到要编辑的表')
+    if (!table) throw new Error(t('未找到要编辑的表'))
     const r = await applyTableSchema(table, before, after)
-    if (!r.ok) throw new Error(r.error ?? '应用变更失败')
+    if (!r.ok) throw new Error(r.error ?? t('应用变更失败'))
     // 保存成功后弹窗保持打开，不能依赖 onClose 刷新侧栏，这里主动刷新表结构
     useStore.getState().refreshTables()
   }
@@ -210,7 +211,7 @@ export function Sidebar() {
   const doExport = async (table: string, mode: 'structure' | 'structure-data' | 'data') => {
     if (!table) return
     const suffix =
-      mode === 'data' ? '（仅数据）' : mode === 'structure-data' ? '（结构和数据）' : '（仅结构）'
+      mode === 'data' ? t('（仅数据）') : mode === 'structure-data' ? t('（结构和数据）') : t('（仅结构）')
     setSqlOpen(true)
     setSqlBusy(true)
     setSqlText(null)
@@ -220,12 +221,12 @@ export function Sidebar() {
     setSqlTotalRows(-1)
     setSqlMode(mode)
     setSqlTable(table)
-    setSqlTitle(`转存 SQL · ${table}${suffix}`)
+    setSqlTitle(t('转存 SQL · {table}{suffix}', { table, suffix }))
     try {
       // 只生成预览（前 N 条），完整脚本在用户点「保存 SQL 文件」时才分批写盘
       const r = await previewTableExport(table, mode)
       if (!r.ok) {
-        setSqlErr(r.error ?? '生成失败')
+        setSqlErr(r.error ?? t('生成失败'))
         return
       }
       setSqlText(r.sql ?? '')
@@ -241,14 +242,14 @@ export function Sidebar() {
 
   /** 重命名 */
   const submitRename = async (table: string, newName: string) => {
-    if (!table) throw new Error('未找到要重命名的表')
+    if (!table) throw new Error(t('未找到要重命名的表'))
     setRenameBusy(true)
     setRenameErr(null)
     try {
       const r = await renameTable(table, newName)
       if (!r.ok) {
-        setRenameErr(r.error ?? '重命名失败')
-        throw new Error(r.error ?? '重命名失败')
+        setRenameErr(r.error ?? t('重命名失败'))
+        throw new Error(r.error ?? t('重命名失败'))
       }
     } finally {
       setRenameBusy(false)
@@ -279,7 +280,7 @@ export function Sidebar() {
         <span className="schema-count">{count}</span>
       </span>
       {onRefresh && (
-        <button className="btn ghost tiny sb-refresh" onClick={onRefresh} title={`刷新${label}列表`}>
+        <button className="btn ghost tiny sb-refresh" onClick={onRefresh} title={t('刷新{label}列表', { label })}>
           <IconRefresh size={11} />
           刷新
         </button>
@@ -292,11 +293,11 @@ export function Sidebar() {
       <div className="sidebar-head">
         <div className="conn-label">
           <IconDatabase size={12} />
-          连接
+          {t('连接')}
           <span className="sb-count">{connections.length}</span>
         </div>
         <div className="sidebar-head-actions">
-          <button className="icon-btn" title="新建连接" onClick={() => openConnectModal(null)}>
+          <button className="icon-btn" title={t('新建连接')} onClick={() => openConnectModal(null)}>
             <IconPlus size={14} />
           </button>
         </div>
@@ -306,8 +307,8 @@ export function Sidebar() {
         {connections.length === 0 && (
           <div className="sb-empty">
             <span className="sb-empty-icon"><IconDatabase size={19} /></span>
-            <span className="sb-empty-text">还没有保存的连接</span>
-            <span className="sb-empty-hint">点击右上角 ＋ 新建连接</span>
+            <span className="sb-empty-text">{t('还没有保存的连接')}</span>
+            <span className="sb-empty-hint">{t('点击右上角 ＋ 新建连接')}</span>
           </div>
         )}
         {connections.map((c) => {
@@ -321,7 +322,7 @@ export function Sidebar() {
                 if (!isActive) connectSaved(c)
               }}
               onContextMenu={(e) => openCtxMenu(e, c)}
-              title={`${c.name} · ${typeLabel(c)} ${c.host}:${c.port}（右键编辑）`}
+              title={t('{name} · {type} {host}:{port}（右键编辑）', { name: c.name, type: typeLabel(c), host: c.host, port: c.port })}
             >
               <span className={'conn-badge tone-' + badge.tone}>
                 {badge.short}
@@ -332,12 +333,12 @@ export function Sidebar() {
                 <span className="conn-sub">{c.host}:{c.port}</span>
               </span>
               <span className={'conn-type' + (isActive ? ' live' : '')}>
-                {isActive ? '当前' : typeLabel(c)}
+                {isActive ? t('当前') : typeLabel(c)}
               </span>
               <button
                 type="button"
                 className="conn-del"
-                title="删除连接配置"
+                title={t('删除连接配置')}
                 onClick={async (e) => {
                   e.stopPropagation()
                   await deleteConnection(c.id)
@@ -356,11 +357,11 @@ export function Sidebar() {
           <span className="conn-status-pulse" />
           <div className="conn-status-row">
             <span className="conn-status-label">已连接 · {typeLabel(active)}</span>
-            <span className="conn-db" title={dbPickerOpen ? '请选择数据库' : active.database || active.host}>
-              {dbPickerOpen ? '请选择数据库' : active.database || active.host}
+            <span className="conn-db" title={dbPickerOpen ? t('请选择数据库') : active.database || active.host}>
+              {dbPickerOpen ? t('请选择数据库') : active.database || active.host}
             </span>
           </div>
-          <button className="btn ghost tiny conn-disconnect" onClick={disconnect} title="断开当前连接">
+          <button className="btn ghost tiny conn-disconnect" onClick={disconnect} title={t('断开当前连接')}>
             <IconPower size={11} />
             断开
           </button>
@@ -370,12 +371,12 @@ export function Sidebar() {
       {/* 未指定默认数据库：先展示可打开的数据库列表，选择后再加载表 */}
       {active && dbPickerOpen && (
         <>
-          {sectionHead('数据库', databases.length, <IconDatabase size={12} />, () => useStore.getState().loadDatabases())}
+          {sectionHead(t('数据库'), databases.length, <IconDatabase size={12} />, () => useStore.getState().loadDatabases())}
           <div className="table-list">
             {databases.length === 0 && (
               <div className="sb-empty sb-empty-inline">
                 <span className="sb-empty-icon"><IconDatabase size={18} /></span>
-                <span className="sb-empty-text">正在读取数据库列表…</span>
+                <span className="sb-empty-text">{t('正在读取数据库列表…')}</span>
               </div>
             )}
             {databases.map((d) => (
@@ -383,7 +384,7 @@ export function Sidebar() {
                 key={d}
                 className="table-item db-item"
                 onClick={() => selectDatabase(d)}
-                title={`打开数据库 ${d}`}
+                title={t('打开数据库 {name}', { name: d })}
               >
                 <span className="db-icon"><IconDatabase size={13} /></span>
                 <span className="table-name">{d}</span>
@@ -397,12 +398,12 @@ export function Sidebar() {
       {/* 已选定数据库：展示表列表 */}
       {active && !dbPickerOpen && (
         <>
-          {sectionHead('表', tables.length, <IconTable size={12} />, () => useStore.getState().refreshTables())}
+          {sectionHead(t('表'), tables.length, <IconTable size={12} />, () => useStore.getState().refreshTables())}
           <div className="table-list">
             {tables.length === 0 && (
               <div className="sb-empty sb-empty-inline">
                 <span className="sb-empty-icon"><IconTable size={18} /></span>
-                <span className="sb-empty-text">当前数据库暂无表</span>
+                <span className="sb-empty-text">{t('当前数据库暂无表')}</span>
               </div>
             )}
             {tables.map((t) => (
@@ -412,7 +413,7 @@ export function Sidebar() {
                 onClick={() => selectTable(t)}
                 onDoubleClick={() => { if (isSqlDb) void queryTableAll(t) }}
                 onContextMenu={isSqlDb ? (e) => openTableMenu(e, t) : undefined}
-                title={`${t}${isSqlDb ? '（双击：查询全部数据；右键：编辑表 / 转存 SQL / 重命名）' : '（可拖动到提示词输入框）'}`}
+                title={`${t}${isSqlDb ? tr('（双击：查询全部数据；右键：编辑表 / 转存 SQL / 重命名）') : tr('（可拖动到提示词输入框）')}`}
                 draggable
                 onDragStart={(e) => {
                   setDragKey('t:' + t)
@@ -433,12 +434,12 @@ export function Sidebar() {
 
       {!active && (
         <>
-          {sectionHead('表', 0, <IconTable size={12} />)}
+          {sectionHead(t('表'), 0, <IconTable size={12} />)}
           <div className="table-list">
             <div className="sb-empty sb-empty-inline">
               <span className="sb-empty-icon"><IconPower size={18} /></span>
-              <span className="sb-empty-text">连接后显示表结构</span>
-              <span className="sb-empty-hint">点击上方连接即可展开</span>
+              <span className="sb-empty-text">{t('连接后显示表结构')}</span>
+              <span className="sb-empty-hint">{t('点击上方连接即可展开')}</span>
             </div>
           </div>
         </>
@@ -449,14 +450,14 @@ export function Sidebar() {
           <div className="table-detail-head">
             <span className="table-detail-icon"><IconTable size={13} /></span>
             <span className="table-detail-name" title={tableInfo.table}>{tableInfo.table}</span>
-            <span className="table-detail-comment" title={tableInfo.comment || '无表注释'}>
-              {tableInfo.comment || '无表注释'}
+            <span className="table-detail-comment" title={tableInfo.comment || t('无表注释')}>
+              {tableInfo.comment || t('无表注释')}
             </span>
           </div>
           <div className="detail-subhead">
             字段
             <span className="schema-count">{tableInfo.columns.length}</span>
-            <span className="detail-drag-hint">拖入提示词</span>
+            <span className="detail-drag-hint">{t('拖入提示词')}</span>
           </div>
           <div className="col-list">
             {tableInfo.columns.map((c) => (
@@ -464,13 +465,13 @@ export function Sidebar() {
                 className={'col-row' + (ctxField?.field === c.name ? ' context-active' : '')}
                 key={c.name}
                 onContextMenu={(e) => openFieldMenu(e, c.name)}
-                title={`${c.name}（右键：复制字段名）`}
+                title={t('{name}（右键：复制字段名）', { name: c.name })}
               >
                 <div className="col-line">
                   <span
                     className={'col-name' + (dragKey === 'c:' + c.name ? ' dragging' : '')}
                     draggable
-                    title={`${c.name}（可拖动到提示词输入框）`}
+                    title={t('{name}（可拖动到提示词输入框）', { name: c.name })}
                     onDragStart={(e) => {
                       setDragKey('c:' + c.name)
                       // 字段名拖入提示词：用反引号包裹
@@ -486,7 +487,7 @@ export function Sidebar() {
                   </span>
                   <span className="col-meta">
                     {c.key && (
-                      <span className="col-key" title={`索引类型：${c.key}`}>
+                      <span className="col-key" title={t('索引类型：{key}', { key: c.key })}>
                         {c.key === 'PRI' ? 'PK' : c.key}
                       </span>
                     )}

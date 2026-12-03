@@ -171,9 +171,19 @@ export function isContinueCommand(input: string): boolean {
  * @param continueText 用户本次输入的续接指令（仅用于展示语义）
  * @param lastRequest 上次中断任务的真实请求（store.aiRequest）
  */
-export function buildContinuePrompt(continueText: string, lastRequest: string): string {
+export function buildContinuePrompt(continueText: string, lastRequest: string, locale: 'zh-CN' | 'en' = 'zh-CN'): string {
   const base = lastRequest.trim()
   if (!base) return continueText
+  if (locale === 'en') {
+    return (
+      `${base}\n\n` +
+      `[Continuation] The previous task was left unfinished because the model call failed or was interrupted. The user has switched to an available model and asked to continue.` +
+      `Continue the unfinished part of the above task "${base}" and complete the original data task directly.` +
+      `Do NOT query or inspect any "task table / log table / record table" in the database to look for a so-called "unfinished task" —` +
+      `the request to resume is this very message. If part of the write operations was already completed, continue from where it stopped using the completed steps and SQL in the conversation history,` +
+      `and avoid re-executing write operations that have already been done.`
+    )
+  }
   return (
     `${base}\n\n` +
     `【续接说明】上次的这个任务因模型调用失败或中断而未完成，现在用户已切换到可用模型并要求继续执行。` +

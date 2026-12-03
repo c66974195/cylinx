@@ -10,6 +10,7 @@ import { TaskQueue } from './TaskQueue'
 import { Splitter } from './Splitter'
 import { Markdown } from './Markdown'
 import { groupSteps, shortLabel, isDoneOnly, cacheHitPct } from '../agentSteps'
+import { t } from '../i18n'
 
 /** 把 token 数格式化为易读形式：1.3M tok / 45.2K tok / 820 tok */
 function formatUsage(usage: TokenUsage | null): string {
@@ -59,8 +60,8 @@ function ResultToolbar({
 
   const meta: string[] = []
   const usageText = formatUsage(usage)
-  if (usageText) meta.push(`用量 ${usageText}`)
-  if (cacheHits > 0) meta.push(`缓存命中 ${cacheHitPct(cacheHits, totalCalls)}%`)
+  if (usageText) meta.push(t('用量 {n}', { n: usageText }))
+  if (cacheHits > 0) meta.push(t('缓存命中 {n}%', { n: cacheHitPct(cacheHits, totalCalls) }))
   const timeText = formatFinishedAt(finishedAt)
   if (timeText) meta.push(timeText)
 
@@ -72,8 +73,8 @@ function ResultToolbar({
           <button
             className={'ai-tool-btn' + (copied ? ' copied' : '')}
             onClick={copyAnswer}
-            title={copied ? '已复制到剪贴板' : '复制回答内容'}
-            aria-label="复制回答内容"
+            title={copied ? t('已复制到剪贴板') : t('复制回答内容')}
+            aria-label={t('复制回答内容')}
           >
             {copied ? '✓' : '⧉'}
           </button>
@@ -81,8 +82,8 @@ function ResultToolbar({
         <button
           className="ai-tool-btn"
           onClick={onRerun}
-          title="重新执行当前任务"
-          aria-label="重新执行当前任务"
+          title={t('重新执行当前任务')}
+          aria-label={t('重新执行当前任务')}
         >
           ↻
         </button>
@@ -92,6 +93,7 @@ function ResultToolbar({
   )
 }
 
+// 保存中文原文作 key，渲染时即时 t() 翻译（模块级常量在加载时固化 locale，切换后不会重算）
 const EXAMPLES_SQL = [
   '帮我查下 users 表里重复的数据',
   '帮我清理 orders 表 2024-01-01 之前添加的数据',
@@ -118,21 +120,21 @@ const EXAMPLES_MONGO = [
 function stripDataSection(text: string): string {
   if (!text) return text
   const KEYWORDS = [
-    '条数据',
-    '查询结果',
-    '数据预览',
-    '结果预览',
-    '结果展示',
-    '数据展示',
-    '数据列表',
-    '明细数据',
-    '原始数据',
-    '查询返回',
-    '返回数据',
-    '数据如下',
-    '结果如下',
-    '查询数据',
-    '数据汇总'
+    t('条数据'),
+    t('查询结果'),
+    t('数据预览'),
+    t('结果预览'),
+    t('结果展示'),
+    t('数据展示'),
+    t('数据列表'),
+    t('明细数据'),
+    t('原始数据'),
+    t('查询返回'),
+    t('返回数据'),
+    t('数据如下'),
+    t('结果如下'),
+    t('查询数据'),
+    t('数据汇总')
   ]
   const lines = text.split('\n')
   const out: string[] = []
@@ -162,7 +164,7 @@ function StatusStep({ step }: { step: AgentStep }) {
   // Redis / MongoDB 的执行详情不该标成「SQL」
   const activeType = useStore((s) => s.activeConn?.type)
   const commandLabel =
-    activeType === 'redis' ? '🔧 Redis 命令' : activeType === 'mongodb' ? '🔧 MongoDB 操作' : '🔧 SQL'
+    activeType === 'redis' ? t('🔧 Redis 命令') : activeType === 'mongodb' ? t('🔧 MongoDB 操作') : '🔧 SQL'
   const status = step.status ?? 'done'
   const data = step.data || {}
 
@@ -192,9 +194,9 @@ function StatusStep({ step }: { step: AgentStep }) {
           {status === 'running' && (
             <span className="ai-status-hint">
               {data.reasoning
-                ? `已思考 ${data.reasoning.length} 字`
+                ? t('已思考 {n} 字', { n: data.reasoning.length })
                 : data.content
-                  ? `已响应 ${data.content.length} 字`
+                  ? t('已响应 {n} 字', { n: data.content.length })
                   : `${(elapsed / 1000).toFixed(1)}s`}
             </span>
           )}
@@ -207,9 +209,9 @@ function StatusStep({ step }: { step: AgentStep }) {
           {status === 'running' && (
             <span className="ai-status-hint">
               {data.reasoning
-                ? `已思考 ${data.reasoning.length} 字`
+                ? t('已思考 {n} 字', { n: data.reasoning.length })
                 : data.content
-                  ? `已响应 ${data.content.length} 字`
+                  ? t('已响应 {n} 字', { n: data.content.length })
                   : `${(elapsed / 1000).toFixed(1)}s`}
             </span>
           )}
@@ -219,13 +221,13 @@ function StatusStep({ step }: { step: AgentStep }) {
         <div className="ai-status-detail">
           {data.reasoning ? (
             <div className="ai-status-section">
-              <div className="ai-status-label">💭 思考过程</div>
+              <div className="ai-status-label">{t('💭 思考过程')}</div>
               <div className="ai-status-reasoning">{data.reasoning}</div>
             </div>
           ) : null}
           {data.content ? (
             <div className="ai-status-section">
-              <div className="ai-status-label">💬 响应内容</div>
+              <div className="ai-status-label">{t('💬 响应内容')}</div>
               <div className="ai-status-content">{data.content}</div>
             </div>
           ) : null}
@@ -237,13 +239,13 @@ function StatusStep({ step }: { step: AgentStep }) {
           ) : null}
           {data.args ? (
             <div className="ai-status-section">
-              <div className="ai-status-label">📥 参数</div>
+              <div className="ai-status-label">{t('📥 参数')}</div>
               <div className="ai-status-args">{data.args}</div>
             </div>
           ) : null}
           {data.result ? (
             <div className="ai-status-section">
-              <div className="ai-status-label">✅ 结果</div>
+              <div className="ai-status-label">{t('✅ 结果')}</div>
               <div className="ai-status-result">{data.result}</div>
             </div>
           ) : null}
@@ -272,8 +274,11 @@ function ProcessGroup({ steps, label }: { steps: AgentStep[]; label?: string }) 
       >
         <span className="ai-process-dot" />
         <span className="ai-process-text">
-          执行过程{title ? ` · ${title}` : ''}（{steps.length} 步
-          {durationMs > 0 ? ` · ${(durationMs / 1000).toFixed(1)}s` : ''}）
+          {t('执行过程')}{title ? ` · ${title}` : ''}
+          {t('（{n} 步{extra}）', {
+            n: steps.length,
+            extra: durationMs > 0 ? ` · ${(durationMs / 1000).toFixed(1)}s` : ''
+          })}
         </span>
         <span className="ai-process-chevron">{open ? '▾' : '▸'}</span>
       </button>
@@ -302,14 +307,14 @@ function StepLine({ step, onRunSql }: { step: AgentStep; onRunSql?: (sql: string
     const suggested = step.data?.sql as string || ''
     return (
       <div className="ai-step analysis">
-        <span className="ai-step-tag analysis">🤖 分析</span>
+        <span className="ai-step-tag analysis">{t('🤖 分析')}</span>
         <div className="analysis-text">
           <Markdown text={step.text} />
         </div>
         {/* 建议 SQL 已作为代码块渲染在上方分析文本中，这里只保留执行按钮 */}
         {suggested && onRunSql && (
           <button className="btn primary tiny run-sql-btn" onClick={() => onRunSql(suggested)}>
-            立即执行
+            {t('立即执行')}
           </button>
         )}
       </div>
@@ -318,7 +323,7 @@ function StepLine({ step, onRunSql }: { step: AgentStep; onRunSql?: (sql: string
   if (step.type === 'user') {
     return (
       <div className="ai-step user">
-        <span className="ai-step-tag user">你</span>
+        <span className="ai-step-tag user">{t('你')}</span>
         <span>{step.text}</span>
       </div>
     )
@@ -365,6 +370,7 @@ export function AiPanel({ inputRef }: { inputRef: RefObject<HTMLTextAreaElement>
   const insertQueuedAiTask = useStore((s) => s.insertQueuedAiTask)
   const steps = useStore((s) => s.aiSteps)
   const answer = useStore((s) => s.aiAnswer)
+  const locale = useStore((s) => s.locale)
   const aiConfirmedSqls = useStore((s) => s.aiConfirmedSqls)
   const aiSuccess = useStore((s) => s.aiSuccess)
   const pending = useStore((s) => s.aiPending)
@@ -554,7 +560,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
       return []
     }
   })
-  const firstGroupName = '自定义模型'
+  const firstGroupName = t('自定义模型')
   useEffect(() => {
     if (!firstGroupName) return
     setExpandedGroups((prev) => {
@@ -650,7 +656,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
       {opts.edit && (
         <button
           className="dd-edit"
-          title="编辑该模型"
+          title={t('编辑该模型')}
           onClick={(e) => {
             e.stopPropagation()
             openModelModalForEdit(m.id)
@@ -849,22 +855,22 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
   }
 
   // 模型未返回文字时 answer 是「任务完成」哨兵，不套用 AI 回答气泡，也不提供复制
-  const displayAnswer = isDoneOnly(answer) ? '' : stripDataSection(answer)
+  const displayAnswer = isDoneOnly(answer, locale) ? '' : stripDataSection(answer)
 
 
   return (
     <div className="aipanel">
       <div className="aipanel-head">
-        <span className="aipanel-title">✨ AI 助手</span>
+        <span className="aipanel-title">{t('✨ AI 助手')}</span>
         <div className="aipanel-head-right">
-          <span className="muted small">{active ? active.database || active.host : '未连接'}</span>
+          <span className="muted small">{active ? active.database || active.host : t('未连接')}</span>
           {active && !running && steps.length > 0 ? (
             <button
               className="btn ghost tiny"
               onClick={resetAi}
-              title="清空当前连接的多轮对话上下文"
+              title={t('清空当前连接的多轮对话上下文')}
             >
-              清空对话
+              {t('清空对话')}
             </button>
           ) : null}
         </div>
@@ -874,18 +880,21 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
         {steps.length === 0 && !answer && !error && (
           <div className="ai-intro">
             {sqlMode
-              ? '在下方编辑器写 SQL 直接执行；或在此描述数据库任务，由 AI 帮你完成。SQL 报错时会给出 AI 分析与一键执行。'
+              ? t('在下方编辑器写 SQL 直接执行；或在此描述数据库任务，由 AI 帮你完成。SQL 报错时会给出 AI 分析与一键执行。')
               : active?.type === 'redis'
-                ? '在下方编辑器输入 Redis 命令或自然语言，由 AI 帮你执行与分析；也可以让 AI 帮你梳理键空间与数据分布。'
-                : '在下方编辑器输入查询 JSON 或自然语言，由 AI 帮你执行与分析；也可以让 AI 帮你梳理集合结构与数据分布。'}
+                ? t('在下方编辑器输入 Redis 命令或自然语言，由 AI 帮你执行与分析；也可以让 AI 帮你梳理键空间与数据分布。')
+                : t('在下方编辑器输入查询 JSON 或自然语言，由 AI 帮你执行与分析；也可以让 AI 帮你梳理集合结构与数据分布。')}
             <div className="ai-examples">
               {(sqlMode
                 ? EXAMPLES_SQL
-                : active?.type === 'redis' ? EXAMPLES_REDIS : EXAMPLES_MONGO).map((e) => (
-                <button key={e} className="chip" onClick={() => setText(e)}>
-                  {e}
-                </button>
-              ))}
+                : active?.type === 'redis' ? EXAMPLES_REDIS : EXAMPLES_MONGO).map((raw) => {
+                const label = t(raw)
+                return (
+                  <button key={raw} className="chip" onClick={() => setText(label)}>
+                    {label}
+                  </button>
+                )
+              })}
             </div>
           </div>
         )}
@@ -904,7 +913,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
         {pending && (
           <div className="ai-pending">
             <div className="ai-pending-title">
-              ⚠ {pending.tableAction ? 'AI 提议批量操作，请勾选要操作的表' : 'AI 提议执行写操作，请逐条确认'}
+              ⚠ {pending.tableAction ? t('AI 提议批量操作，请勾选要操作的表') : t('AI 提议执行写操作，请逐条确认')}
             </div>
             <div className="ai-pending-desc">{pending.explanation}</div>
             {pending.tableAction ? (() => {
@@ -919,7 +928,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                 setGenSqlErr('')
                 try {
                   const r = await api.ai.generateTableSql(operation, checked, active?.type)
-                  if (!r.ok) throw new Error(r.error || '生成失败')
+                  if (!r.ok) throw new Error(r.error || t('生成失败'))
                   setGeneratedSqls(r.data?.sqls ?? [])
                 } catch (e: any) {
                   setGenSqlErr(e?.message ?? String(e))
@@ -928,7 +937,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
               return (
                 <>
                   <div className="ai-batch-head">
-                    <span>操作类型：<b>{TABLE_BATCH_LABEL[operation]}</b> · 共 {tables.length} 张表，已选 {checked.length} 张</span>
+                    <span>{t('操作类型：')}<b>{TABLE_BATCH_LABEL[operation]}</b> · 共 {tables.length} 张表，已选 {checked.length} 张</span>
                     <span className="ai-batch-select-actions">
                       {!running && checked.length < tables.length ? (
                         <button
@@ -937,7 +946,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                             setGeneratedSqls([])
                             setTableChecked(Object.fromEntries(tables.map((t) => [t, true])))
                           }}
-                        >全选</button>
+                        >{t('全选')}</button>
                       ) : null}
                       {!running && checked.length > 0 ? (
                         <button
@@ -946,7 +955,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                             setGeneratedSqls([])
                             setTableChecked({})
                           }}
-                        >全不选</button>
+                        >{t('全不选')}</button>
                       ) : null}
                     </span>
                   </div>
@@ -965,22 +974,22 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                   <div className="ai-pending-actions">
                     {!running && checked.length > 0 ? (
                       <button className="btn ghost small" onClick={() => void generate()}>
-                        生成 SQL（{checked.length}）
+                        {t('生成 SQL（{n}）', { n: checked.length })}
                       </button>
                     ) : null}
-                    <button className="btn ghost" onClick={() => { setTableChecked({}); setGeneratedSqls([]); cancelAi() }}>全部取消</button>
+                    <button className="btn ghost" onClick={() => { setTableChecked({}); setGeneratedSqls([]); cancelAi() }}>{t('全部取消')}</button>
                   </div>
                   {genSqlErr && <div className="ai-batch-error">⚠ {genSqlErr}</div>}
                   {generatedSqls.length > 0 && (
                     <div className="ai-batch-sql">
-                      <div className="ai-batch-sql-title">即将执行以下 SQL（每条一行，共 {generatedSqls.length} 条）：</div>
+                      <div className="ai-batch-sql-title">{t('即将执行以下 SQL（每条一行，共 {n} 条）：', { n: generatedSqls.length })}</div>
                       <pre className="ai-pending-sql">{generatedSqls.join('\n')}</pre>
                       <div className="ai-pending-actions">
                         <button
                           className="btn danger"
                           onClick={() => void approveTableBatch(operation, checked)}
-                        >确认执行全部 {generatedSqls.length} 条</button>
-                        <button className="btn ghost" onClick={() => setGeneratedSqls([])}>重新选择</button>
+                        >{t('确认执行全部 {n} 条', { n: generatedSqls.length })}</button>
+                        <button className="btn ghost" onClick={() => setGeneratedSqls([])}>{t('重新选择')}</button>
                       </div>
                     </div>
                   )}
@@ -996,8 +1005,8 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                   <>
                     <pre className="ai-pending-sql">{items[0].sql}</pre>
                     <div className="ai-pending-actions">
-                      <button className="btn danger" onClick={approveAi}>确认执行</button>
-                      <button className="btn ghost" onClick={cancelAi}>取消</button>
+                      <button className="btn danger" onClick={approveAi}>{t('确认执行')}</button>
+                      <button className="btn ghost" onClick={cancelAi}>{t('取消')}</button>
                     </div>
                   </>
                 )
@@ -1006,7 +1015,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
               const runIds = items.filter((a) => writeDecisions[a.toolCallId]).map((a) => a.toolCallId)
               return (
                 <>
-                  <div className="ai-pending-hint">共 {items.length} 条，已选择执行 {runIds.length} 条；未做选择的视为跳过</div>
+                  <div className="ai-pending-hint">{t('共 {total} 条，已选择执行 {selected} 条；未做选择的视为跳过', { total: items.length, selected: runIds.length })}</div>
                   {items.map((a, i) => (
                     <div key={a.toolCallId} className="ai-pending-item">
                       <div className="ai-pending-item-head">sql{i + 1}</div>
@@ -1015,11 +1024,11 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                         <button
                           className={'btn ' + (writeDecisions[a.toolCallId] === true ? 'danger' : 'ghost')}
                           onClick={() => setWriteDecisions((d) => ({ ...d, [a.toolCallId]: true }))}
-                        >{writeDecisions[a.toolCallId] === true ? '✓ 已选执行' : '确认执行'}</button>
+                        >{writeDecisions[a.toolCallId] === true ? t('✓ 已选执行') : t('确认执行')}</button>
                         <button
                           className={'btn ' + (writeDecisions[a.toolCallId] === false ? 'ghost' : 'ghost')}
                           onClick={() => setWriteDecisions((d) => ({ ...d, [a.toolCallId]: false }))}
-                        >{writeDecisions[a.toolCallId] === false ? '✕ 已取消' : '取消'}</button>
+                        >{writeDecisions[a.toolCallId] === false ? t('✕ 已取消') : t('取消')}</button>
                       </div>
                     </div>
                   ))}
@@ -1027,11 +1036,11 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                     {!running && runIds.length > 0 ? (
                       <button
                         className="btn danger"
-                        title="执行所有已勾选的语句，未勾选的自动跳过"
+                        title={t('执行所有已勾选的语句，未勾选的自动跳过')}
                         onClick={() => void approveAiSelected(runIds)}
-                      >执行已确认的 {runIds.length} 条</button>
+                      >{t('执行已确认的 {n} 条', { n: runIds.length })}</button>
                     ) : null}
-                    <button className="btn ghost" onClick={() => { setWriteDecisions({}); cancelAi() }}>全部取消</button>
+                    <button className="btn ghost" onClick={() => { setWriteDecisions({}); cancelAi() }}>{t('全部取消')}</button>
                   </div>
                 </>
               )
@@ -1050,10 +1059,10 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
             )}
             {error && <div className="ai-step warn">⚠ {error}</div>}
             {/* 任务成功统一给出明确状态，避免模型空回复时出现「（未返回内容）」之类的占位 */}
-            {aiSuccess && <div className="ai-done">✓ 任务完成</div>}
+            {aiSuccess && <div className="ai-done">{t('✓ 任务完成')}</div>}
             {aiConfirmedSqls.length > 0 && (
               <div className="ai-confirmed-sqls">
-                <div className="ai-confirmed-sqls-title">用户确认执行的 SQL（{aiConfirmedSqls.length}）</div>
+                <div className="ai-confirmed-sqls-title">{t('用户确认执行的 SQL（{n}）', { n: aiConfirmedSqls.length })}</div>
                 {aiConfirmedSqls.map((sql, i) => (
                   <pre key={i} className="ai-confirmed-sqls-item">{sql}</pre>
                 ))}
@@ -1094,9 +1103,9 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
               placeholder={
                 active
                   ? sqlMode
-                    ? '输入 SQL 或拖入文件，Enter 发送 / Shift+Enter 换行 / ↑↓ 历史 / 📎 上传附件'
-                    : '输入命令或拖入文件，Enter 发送 / Shift+Enter 换行 / ↑↓ 历史 / 📎 上传附件'
-                  : '请先连接数据库'
+                    ? t('输入 SQL 或拖入文件，Enter 发送 / Shift+Enter 换行 / ↑↓ 历史 / 📎 上传附件')
+                    : t('输入命令或拖入文件，Enter 发送 / Shift+Enter 换行 / ↑↓ 历史 / 📎 上传附件')
+                  : t('请先连接数据库')
               }
               onSubmit={submit}
               onHistoryPrev={() => showPromptHistory(1)}
@@ -1111,15 +1120,15 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
           <div className="aipanel-foot-left">
           <div className="model-select-wrap" ref={modelWrapRef}>              <button
                 className="model-select model-trigger"
-                title="选择执行任务使用的大模型"
+                title={t('选择执行任务使用的大模型')}
                 onClick={() => setModelOpen((v) => !v)}
               >
-                {activeModel ? activeModel.name : '选择模型'}
+                {activeModel ? activeModel.name : t('选择模型')}
                 <span className="caret">▾</span>
               </button>
               {modelOpen && (
                 <div className="model-dropdown">
-                  {models.length === 0 && <div className="muted small dd-empty">未配置模型</div>}
+                  {models.length === 0 && <div className="muted small dd-empty">{t('未配置模型')}</div>}
                   {refreshErr && <div className="dd-refresh-err">{refreshErr}</div>}
 
                   {/* 未分组的自定义模型（可接收拖入） */}
@@ -1142,18 +1151,18 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                     }}
                   >
                     <div
-                      className={'dd-group-title' + (expandedGroups.includes('自定义模型') ? '' : ' collapsed')}
-                      role="button" tabIndex={0} title="展开 / 收起"
-                      onClick={() => toggleGroup('自定义模型')}
-                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup('自定义模型') } }}
+                      className={'dd-group-title' + (expandedGroups.includes(t('自定义模型')) ? '' : ' collapsed')}
+                      role="button" tabIndex={0} title={t('展开 / 收起')}
+                      onClick={() => toggleGroup(t('自定义模型'))}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup(t('自定义模型')) } }}
                     >
-                      <span className="dd-caret">{expandedGroups.includes('自定义模型') ? '▾' : '▸'}</span>
-                      <span>自定义模型（未分组）</span>
+                      <span className="dd-caret">{expandedGroups.includes(t('自定义模型')) ? '▾' : '▸'}</span>
+                      <span>{t('自定义模型（未分组）')}</span>
                     </div>
-                    {expandedGroups.includes('自定义模型') && (
+                    {expandedGroups.includes(t('自定义模型')) && (
                       <>
                         {modelGroups.custom.length === 0 && (
-                          <div className="dd-empty-group">暂无模型</div>
+                          <div className="dd-empty-group">{t('暂无模型')}</div>
                         )}
                         {modelGroups.custom.map((m) => renderModelItem(m, { edit: true, draggable: true, groupId: null, reorderable: true }))}
                         <div
@@ -1177,7 +1186,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                             if (sourceGroupOf(id) === null) reorderModelsInGroup(id, null, null)
                             else moveModelToGroup(id, null)
                           }}
-                          title="拖到此处排到末尾"
+                          title={t('拖到此处排到末尾')}
                         />
                         <div className="dd-foot-actions">
                           <div
@@ -1187,13 +1196,13 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                               setModelOpen(false)
                             }}
                           >
-                            配置模型
+                            {t('配置模型')}
                           </div>
                           {newGroupOpen ? (
                             <div className="dd-item dd-config dd-newgrp-form">
                               <input
                                 autoFocus
-                                placeholder="输入组名，回车确定"
+                                placeholder={t('输入组名，回车确定')}
                                 value={newGroupName}
                                 onChange={(e) => setNewGroupName(e.target.value)}
                                 onKeyDown={(e) => {
@@ -1212,7 +1221,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                             </div>
                           ) : (
                             <div className="dd-item dd-config" onClick={() => setNewGroupOpen(true)}>
-                              新建组
+                              {t('新建组')}
                             </div>
                           )}
                         </div>
@@ -1253,7 +1262,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                         <div className="dd-separator" />
                         <div
                           className={'dd-group-title' + (open ? '' : ' collapsed')}
-                          role="button" tabIndex={0} title="展开 / 收起，拖动可排序"
+                          role="button" tabIndex={0} title={t('展开 / 收起，拖动可排序')}
                           draggable={!renameGroupId || renameGroupId !== g.id}
                           onDragStart={(e) => {
                             setDragGroupId(g.id)
@@ -1285,16 +1294,16 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                           )}
                           {delGroupId === g.id ? (
                             <span className="grp-confirm" onClick={(e) => e.stopPropagation()}>
-                              删除？
-                              <button className="yes" onClick={(e) => { e.stopPropagation(); deleteModelGroup(g.id); setDelGroupId(null) }}>删除</button>
-                              <button onClick={(e) => { e.stopPropagation(); setDelGroupId(null) }}>取消</button>
+                              {t('删除？')}
+                              <button className="yes" onClick={(e) => { e.stopPropagation(); deleteModelGroup(g.id); setDelGroupId(null) }}>{t('删除')}</button>
+                              <button onClick={(e) => { e.stopPropagation(); setDelGroupId(null) }}>{t('取消')}</button>
                             </span>
                           ) : (
                             <span className="grp-ops" onClick={(e) => e.stopPropagation()}>
-                              <button title="在此组添加模型" onClick={(e) => { e.stopPropagation(); openModelModalForGroup(g.id); setModelOpen(false) }}>＋</button>
-                              <button title="重命名" onClick={(e) => { e.stopPropagation(); setRenameGroupId(g.id); setRenameGroupValue(g.name) }}>✎</button>
-                              <button title="标识色" onClick={(e) => { e.stopPropagation(); setColorGroupId(colorGroupId === g.id ? null : g.id) }}>●</button>
-                              <button className="danger" title="删除组" onClick={(e) => { e.stopPropagation(); setDelGroupId(g.id) }}>🗑</button>
+                              <button title={t('在此组添加模型')} onClick={(e) => { e.stopPropagation(); openModelModalForGroup(g.id); setModelOpen(false) }}>＋</button>
+                              <button title={t('重命名')} onClick={(e) => { e.stopPropagation(); setRenameGroupId(g.id); setRenameGroupValue(g.name) }}>✎</button>
+                              <button title={t('标识色')} onClick={(e) => { e.stopPropagation(); setColorGroupId(colorGroupId === g.id ? null : g.id) }}>●</button>
+                              <button className="danger" title={t('删除组')} onClick={(e) => { e.stopPropagation(); setDelGroupId(g.id) }}>🗑</button>
                             </span>
                           )}
                           {colorGroupId === g.id && (
@@ -1302,7 +1311,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                               {GROUP_COLORS.map((c) => (
                                 <button key={c} style={{ background: c }} title={c} onClick={() => { setModelGroupColor(g.id, c); setColorGroupId(null) }} />
                               ))}
-                              <button className="none" title="无色" onClick={() => { setModelGroupColor(g.id, undefined); setColorGroupId(null) }}>×</button>
+                              <button className="none" title={t('无色')} onClick={() => { setModelGroupColor(g.id, undefined); setColorGroupId(null) }}>×</button>
                             </span>
                           )}
                         </div>
@@ -1326,7 +1335,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                           }}
                         >
                           {open && items.length === 0 && (
-                            <div className="dd-empty-group">暂无模型（可拖入）</div>
+                            <div className="dd-empty-group">{t('暂无模型（可拖入）')}</div>
                           )}
                           {open && items.map((m) => renderModelItem(m, { edit: true, draggable: true, groupId: g.id, reorderable: true }))}
                           {open && (
@@ -1367,7 +1376,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                                 if (sourceGroupOf(id) === g.id) reorderModelsInGroup(id, null, g.id)
                                 else moveModelToGroup(id, g.id)
                               }}
-                              title="拖到此处排到末尾"
+                              title={t('拖到此处排到末尾')}
                             />
                           )}
                         </div>
@@ -1385,13 +1394,13 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                           <div className="dd-separator" />
                           <div
                             className={'dd-group-title' + (open ? '' : ' collapsed')}
-                            role="button" tabIndex={0} title="展开 / 收起"
+                            role="button" tabIndex={0} title={t('展开 / 收起')}
                             onClick={() => toggleGroup(bucket.name)}
                             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup(bucket.name) } }}
                           >
                             <span className="dd-caret">{open ? '▾' : '▸'}</span>
                             <span>{bucket.name}</span>
-                            <span className="grp-builtin-tag">只读</span>
+                            <span className="grp-builtin-tag">{t('只读')}</span>
                             {bucket.refresh === 'workbuddy' && bucket.accountId && (() => {
                               const accountId = bucket.accountId!
                               const c = credits[accountId]
@@ -1401,8 +1410,8 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                                   className="dd-credits-trigger"
                                   title={
                                     c && !c.error && !loading
-                                      ? `账号积分余量：${formatNumber(c.total)}${c.expiringSoon > 0 ? `（含 ${formatNumber(c.expiringSoon)} 即将到期）` : ''}；点击重新拉取`
-                                      : '账号积分余量：点击重新拉取'
+                                      ? `${t('账号积分余量')}：${formatNumber(c.total)}${c.expiringSoon > 0 ? t('（含 {n} 即将到期）', { n: formatNumber(c.expiringSoon) }) : ''}；${t('点击重新拉取')}`
+                                      : `${t('账号积分余量')}：${t('点击重新拉取')}`
                                   }
                                   onMouseEnter={() => { void loadCredits(accountId) }}
                                   onMouseMove={() => { void loadCredits(accountId) }}
@@ -1413,12 +1422,12 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                                 >
                                   <span className={'dd-credits' + (c?.error ? ' dd-credits-err' : '')}>
                                     {loading
-                                      ? '余量 …'
+                                      ? t('余量 …')
                                       : c?.error
-                                        ? '余量 ?'
-                                        : `余量 ${formatNumber(c.total)}`}
+                                        ? t('余量 ?')
+                                        : t('余量 {n}', { n: formatNumber(c.total) })}
                                     {c && !c.error && !loading && c.expiringSoon > 0
-                                      ? ` · ${formatNumber(c.expiringSoon)} 即将到期`
+                                      ? t(' · {n} 即将到期', { n: formatNumber(c.expiringSoon) })
                                       : ''}
                                   </span>
                                 </span>
@@ -1427,8 +1436,8 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                             {bucket.refresh && refreshing !== bucket.refresh + ':' + (bucket.accountId || '-') && (
                               <button
                                 className="dd-refresh"
-                                title={bucket.refresh === 'free' ? '刷新免费模型' : '刷新 WorkBuddy 模型'}
-                                aria-label={bucket.refresh === 'free' ? '刷新免费模型' : '刷新 WorkBuddy 模型'}
+                                title={bucket.refresh === 'free' ? t('刷新免费模型') : t('刷新 WorkBuddy 模型')}
+                                aria-label={bucket.refresh === 'free' ? t('刷新免费模型') : t('刷新 WorkBuddy 模型')}
                                 onClick={(e) => {
                                   e.stopPropagation()
                                   void refreshChannel(bucket.refresh!, bucket.accountId)
@@ -1439,7 +1448,7 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
                             )}
                           </div>
                           {open && bucket.items.length === 0 && (
-                            <div className="dd-empty-group">暂无模型</div>
+                            <div className="dd-empty-group">{t('暂无模型')}</div>
                           )}
                           {open && bucket.items.map((m) => renderModelItem(m))}
                         </div>
@@ -1465,19 +1474,19 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
               }
               title={
                 analyzingError
-                  ? 'AI 正在分析错误原因；输入内容后点击可加入待执行队列'
+                  ? t('AI 正在分析错误原因；输入内容后点击可加入待执行队列')
                   : running
-                    ? '任务正在执行中'
+                    ? t('任务正在执行中')
                     : active
-                      ? '执行当前输入'
-                      : '请先连接数据库'
+                      ? t('执行当前输入')
+                      : t('请先连接数据库')
               }
             >
-              {analyzingError ? '执行中' : running ? '运行中' : '执行'}
+              {analyzingError ? t('执行中') : running ? t('运行中') : t('执行')}
             </button>
             {running && (
-              <button className="btn danger" onClick={stopExecution} title="停止当前正在执行的任务">
-                停止
+              <button className="btn danger" onClick={stopExecution} title={t('停止当前正在执行的任务')}>
+                {t('停止')}
               </button>
             )}
           </div>

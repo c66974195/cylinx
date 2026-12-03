@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
+import { t } from '../i18n'
 
 interface Props {
   /** 结果集字段（按结果顺序） */
@@ -110,7 +111,7 @@ export function ExportInsertModal({ columns, rows, dbType, defaultTable, connId,
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     } catch {
-      setErr('复制失败，请手动全选预览区内容')
+      setErr(t('复制失败，请手动全选预览区内容'))
     }
   }
 
@@ -119,7 +120,7 @@ export function ExportInsertModal({ columns, rows, dbType, defaultTable, connId,
     setErr(null)
     try {
       const r = await api.app.saveTextFile(sql, `insert-${table.trim() || 'data'}.sql`)
-      if (!r.ok) setErr(r.error ?? '保存失败')
+      if (!r.ok) setErr(r.error ?? t('保存失败'))
     } catch (e: any) {
       setErr(e?.message ?? String(e))
     } finally {
@@ -132,25 +133,25 @@ export function ExportInsertModal({ columns, rows, dbType, defaultTable, connId,
       <div className="modal modal-editor export-insert" onClick={(e) => e.stopPropagation()}>
         <div className="editor-head">
           <div className="editor-title-wrap">
-            <span className="editor-title">转存 SQL（INSERT）</span>
+            <span className="editor-title">{t('转存 SQL（INSERT）')}</span>
             <span className="editor-table-name">{rows.length} 行 · {columns.length} 列</span>
           </div>
-          <button className="icon-btn editor-close" onClick={onClose} title="关闭">✕</button>
+          <button className="icon-btn editor-close" onClick={onClose} title={t('关闭')}>✕</button>
         </div>
 
         <div className="editor-toolbar">
           <label className="export-field">
-            <span>目标表</span>
+            <span>{t('目标表')}</span>
             <input
               type="text"
               value={table}
-              placeholder="必填，例如 new_table"
+              placeholder={t('必填，例如 new_table')}
               onChange={(e) => setTable(e.target.value)}
             />
           </label>
           <span className="toolbar-sep" />
-          <button className="btn ghost small" onClick={toggleAll} title="全选 / 全不选">
-            {allPicked ? '全不选' : '全选'}
+          <button className="btn ghost small" onClick={toggleAll} title={t('全选 / 全不选')}>
+            {allPicked ? t('全不选') : t('全选')}
           </button>
           <span className="muted small">导出字段（{picked.length}/{columns.length}，默认全选）</span>
         </div>
@@ -168,21 +169,21 @@ export function ExportInsertModal({ columns, rows, dbType, defaultTable, connId,
           ))}
         </div>
 
-        <textarea className="export-sql" readOnly value={sql} placeholder="填写目标表名后生成 INSERT 语句" />
+        <textarea className="export-sql" readOnly value={sql} placeholder={t('填写目标表名后生成 INSERT 语句')} />
 
         {err && <div className="form-err">{err}</div>}
 
         <div className="modal-actions">
           {sql ? (
-            <button className="btn ghost" onClick={() => void copy()}>复制</button>
+            <button className="btn ghost" onClick={() => void copy()}>{t('复制')}</button>
           ) : null}
           {sql && !saving ? (
             <button className="btn primary" onClick={() => void save()}>
               保存为 .sql
             </button>
           ) : null}
-          <button className="btn ghost" onClick={onClose}>关闭</button>
-          {copied && <span className="muted small">已复制到剪贴板</span>}
+          <button className="btn ghost" onClick={onClose}>{t('关闭')}</button>
+          {copied && <span className="muted small">{t('已复制到剪贴板')}</span>}
         </div>
       </div>
     </div>

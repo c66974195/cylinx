@@ -37,10 +37,10 @@ function makeRunId(): string {
 }
 
 /** 按数据库类型给出「被执行的语句」的叫法，避免 Redis / MongoDB 界面上出现 SQL 字样 */
-function commandNoun(type: DbType): string {
-  if (type === 'redis') return 'Redis 命令'
-  if (type === 'mongodb') return 'MongoDB 操作'
-  return 'SQL 语句'
+function commandNoun(type: DbType, locale: Locale = 'zh-CN'): string {
+  const en = type === 'redis' ? 'Redis command' : type === 'mongodb' ? 'MongoDB operation' : 'SQL statement'
+  if (locale === 'en') return en
+  return type === 'redis' ? 'Redis 命令' : type === 'mongodb' ? 'MongoDB 操作' : 'SQL 语句'
 }
 
 /**
@@ -77,6 +77,9 @@ export function extractPrimaryTable(sql: string): string | undefined {
 
 export type LLMClient = typeof chatWithTools
 
+/** 界面语言：决定发给模型的系统提示词、工具定义、工具结果回填与错误分析文案 */
+export type Locale = 'zh-CN' | 'en'
+
 /**
  * 提示词附件（与渲染层 src/types.ts 的 Attachment 结构一致）。
  * - image：图片走多模态 image_url，content 为 base64 data URL
@@ -91,10 +94,11 @@ export interface Attachment {
 }
 
 /** 文本附件限长，避免 10MB 文本文件直接撑爆模型上下文 */
-function capAttachmentText(text: string): string {
-  return text.length > MAX_ATTACHMENT_TEXT_CHARS
-    ? `${text.slice(0, MAX_ATTACHMENT_TEXT_CHARS)}\n…（附件过长已截断，原 ${text.length} 字符）`
-    : text
+function capAttachmentText(text: string, locale: Locale = 'zh-CN'): string {
+  if (text.length <= MAX_ATTACHMENT_TEXT_CHARS) return text
+  return locale === 'en'
+    ? `${text.slice(0, MAX_ATTACHMENT_TEXT_CHARS)}\n… (attachment too long, truncated; original ${text.length} characters)`
+    : `${text.slice(0, MAX_ATTACHMENT_TEXT_CHARS)}\n…（附件过长已截断，原 ${text.length} 字符）`
 }
 
 /**
@@ -103,11 +107,17 @@ function capAttachmentText(text: string): string {
  * - 有图片时返回 OpenAI 兼容的多模态片段数组：文本片段（含请求 + 文本附件）
  *   在前，每个图片各一个 image_url 片段。
  */
-export function buildUserContent(request: string, attachments: Attachment[] = []): string | ContentPart[] {
+export function buildUserContent(
+  request: string,
+  attachments: Attachment[] = [],
+  locale: Locale = 'zh-CN'
+): string | ContentPart[] {
   const images = attachments.filter((a) => a.kind === 'image' && a.content)
   const texts = attachments.filter((a) => a.kind === 'text' && a.content)
   const renderText = (a: Attachment) =>
-    `【附件：${a.name}】\n${capAttachmentText(a.content)}\n【/附件】`
+    locale === 'en'
+      ? `[Attachment: ${a.name}]\n${capAttachmentText(a.content, locale)}\n[/Attachment]`
+      : `【附件：${a.name}】\n${capAttachmentText(a.content, locale)}\n【/附件】`
   if (images.length === 0) {
     if (texts.length === 0) return request
     return `${request}\n\n${texts.map(renderText).join('\n\n')}`
@@ -311,6 +321,101 @@ const TOOLS: ToolSpec[] = [
     }
 ]
 
+/** 英文界面的工具定义：description 直接影响模型输出语言（尤其 explanation 要求用中文说明会污染英文界面输出） */
+const TOOLS_EN: ToolSpec[] = [
+  {
+    type: 'function',
+    function: {
+      name: 'list_tables',
+      description: 'List the names of all tables in the current database.',
+      parameters: { type: 'object', properties: {}, required: [] }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'describe_table',
+      description: "Inspect a table's column structure, types, comments, and table comment.",
+      parameters: {
+        type: 'object',
+        properties: { table: { type: 'string', description: 'Table name' } },
+        required: ['table']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'sample_rows',
+      description: 'Sample the first N rows of a table to understand its data.',
+      parameters: {
+        type: 'object',
+        properties: {
+          table: { type: 'string', description: 'Table name' },
+          limit: { type: 'number', description: 'Number of rows to sample, default 20' }
+        },
+        required: ['table']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'execute_readonly_sql',
+      description: 'Run a read-only query against the current database and return results. For SQL databases pass read-only SQL (SELECT/SHOW/EXPLAIN/WITH); for Redis pass read-only commands (GET/HGETALL/ZRANGE/SCAN, etc., arguments separated by spaces); for MongoDB pass a read-only query JSON. Never use for write operations.',
+      parameters: {
+        type: 'object',
+        properties: { sql: { type: 'string', description: 'Read-only SQL / Redis command / MongoDB query JSON' } },
+        required: ['sql']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'propose_write',
+      description: 'Submit a write-operation proposal containing the full statement and an explanation; it executes only after the user confirms. For SQL pass SQL, for Redis pass a command, for MongoDB pass an operation JSON.',
+      parameters: {
+        type: 'object',
+        properties: {
+          sql: { type: 'string', description: 'Full write SQL / Redis command / MongoDB operation JSON' },
+          explanation: { type: 'string', description: 'Explain the purpose and impact of this write operation in English' }
+        },
+        required: ['sql', 'explanation']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'propose_table_action',
+      description: 'When a task involves bulk operations of the same kind on MULTIPLE tables (truncate/delete/drop), use this tool to submit the table list instead of calling propose_write per table. The user will check the tables in the UI, the system generates SQL deterministically per dialect (one statement per line), and after a second confirmation all statements execute at once.',
+      parameters: {
+        type: 'object',
+        properties: {
+          operation: {
+            type: 'string',
+            enum: ['truncate', 'delete', 'drop'],
+            description: 'Operation type: truncate=clear data keeping structure; delete=delete all rows; drop=remove the table including its structure'
+          },
+          tables: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'List of table names (names only, no SQL keywords)'
+          },
+          explanation: { type: 'string', description: 'Explain the purpose and impact of this bulk operation in English' }
+        },
+        required: ['operation', 'tables', 'explanation']
+      }
+    }
+  }
+]
+
+/** 按界面语言选择发给大模型的工具定义 */
+function toolsForLocale(locale: 'zh-CN' | 'en'): ToolSpec[] {
+  return locale === 'en' ? TOOLS_EN : TOOLS
+}
+
 /** 单元格序列化并限长，避免超长字符串 / 大对象把上下文撑爆 */
 function cellText(v: any): string {
   let s: string
@@ -324,31 +429,43 @@ function cellText(v: any): string {
 }
 
 /** 超长文本块统一截断并注明原长度 */
-function capTextBlock(text: string, max = MAX_RESULT_CHARS): string {
-  return text.length > max ? `${text.slice(0, max)}\n…（内容过长已截断，原 ${text.length} 字符）` : text
+function capTextBlock(text: string, max = MAX_RESULT_CHARS, locale: Locale = 'zh-CN'): string {
+  return text.length > max
+    ? locale === 'en'
+      ? `${text.slice(0, max)}\n… (truncated: original ${text.length} characters)`
+      : `${text.slice(0, max)}\n…（内容过长已截断，原 ${text.length} 字符）`
+    : text
 }
 
-function formatRows(columns: string[], rows: any[]): string {
+function formatRows(columns: string[], rows: any[], locale: Locale = 'zh-CN'): string {
+  const en = locale === 'en'
   const cols = columns.slice(0, MAX_COLUMNS_IN_CONTEXT)
   const omittedCols = columns.length - cols.length
   const shown = rows.slice(0, MAX_ROWS_IN_CONTEXT)
   const head = cols.join(' | ')
   const lines = shown.map((r) => cols.map((c) => cellText(r[c])).join(' | '))
   let more = ''
-  if (rows.length > shown.length) more += `\n… 还有 ${rows.length - shown.length} 行未展示`
-  if (omittedCols > 0) more += `\n… 还有 ${omittedCols} 列未展示`
-  return capTextBlock(`列：${head}\n${lines.join('\n') || '(无数据)'}${more}`)
+  if (rows.length > shown.length)
+    more += en ? `\n… ${rows.length - shown.length} more row(s) not shown` : `\n… 还有 ${rows.length - shown.length} 行未展示`
+  if (omittedCols > 0)
+    more += en ? `\n… ${omittedCols} more column(s) not shown` : `\n… 还有 ${omittedCols} 列未展示`
+  return capTextBlock(
+    en ? `Columns: ${head}\n${lines.join('\n') || '(no data)'}${more}` : `列：${head}\n${lines.join('\n') || '(无数据)'}${more}`,
+    MAX_RESULT_CHARS,
+    locale
+  )
 }
 
 /** 表名 / 键名 / 集合名列表：只展示前 N 个并注明总数 */
-function formatNameList(items: string[]): string {
+function formatNameList(items: string[], locale: Locale = 'zh-CN'): string {
   const shown = items.slice(0, MAX_LIST_ITEMS_IN_CONTEXT).join(', ')
-  return items.length > MAX_LIST_ITEMS_IN_CONTEXT
-    ? `${shown}，…（共 ${items.length} 个，仅展示前 ${MAX_LIST_ITEMS_IN_CONTEXT} 个）`
-    : shown
+  if (items.length <= MAX_LIST_ITEMS_IN_CONTEXT) return shown
+  return locale === 'en'
+    ? `${shown}, … (${items.length} total, showing first ${MAX_LIST_ITEMS_IN_CONTEXT})`
+    : `${shown}，…（共 ${items.length} 个，仅展示前 ${MAX_LIST_ITEMS_IN_CONTEXT} 个）`
 }
 
-/** 各阶段在界面上的文案 */
+/** 各阶段在界面上的文案（中文） */
 export const LLM_PHASE_LABEL: Record<StepPhase, string> = {
   waiting: '等待模型响应',
   thinking: '思考中',
@@ -357,6 +474,21 @@ export const LLM_PHASE_LABEL: Record<StepPhase, string> = {
   tool: '执行中',
   done: '完成',
   error: '失败'
+}
+
+/** 英文界面的阶段文案：英文界面下执行过程不能出现中文 */
+export const LLM_PHASE_LABEL_EN: Record<StepPhase, string> = {
+  waiting: 'Waiting for the model',
+  thinking: 'Thinking',
+  deep: 'Reasoning',
+  responding: 'Responding',
+  tool: 'Running',
+  done: 'Done',
+  error: 'Failed'
+}
+
+export function phaseLabel(phase: StepPhase, locale: Locale = 'zh-CN'): string {
+  return (locale === 'en' ? LLM_PHASE_LABEL_EN : LLM_PHASE_LABEL)[phase] || phase
 }
 
 /** 根据流式增量判断当前阶段 */
@@ -371,7 +503,11 @@ function phaseOfDelta(delta: StreamDelta): StepPhase {
  * - 阶段变化（等待→思考→深度思考→响应）立即推送，保证用户看得到状态流转；
  * - 同一阶段内按 120ms 节流，避免高频 IPC 拖慢界面。
  */
-export function createLlmProgress(stepId: string, emit: (s: AgentStep) => void) {
+export function createLlmProgress(
+  stepId: string,
+  emit: (s: AgentStep) => void,
+  locale: Locale = 'zh-CN'
+) {
   let reasoning = ''
   let text = ''
   let lastPush = 0
@@ -383,7 +519,7 @@ export function createLlmProgress(stepId: string, emit: (s: AgentStep) => void) 
       id: stepId,
       type: 'status',
       phase,
-      text: LLM_PHASE_LABEL[phase] || phase,
+      text: phaseLabel(phase, locale),
       status: 'running',
       data: { reasoning, content: text },
       time: Date.now()
@@ -408,7 +544,7 @@ export function createLlmProgress(stepId: string, emit: (s: AgentStep) => void) 
         id: stepId,
         type: 'status',
         phase: 'done',
-        text: '模型响应完成',
+        text: phaseLabel('done', locale),
         status: 'done',
         data: { reasoning, content: text },
         time: Date.now()
@@ -422,8 +558,25 @@ export function createLlmProgress(stepId: string, emit: (s: AgentStep) => void) 
  * 创建一段新的对话历史（仅含 system 提示）。
  * 对话历史由调用方持有并按连接维度持久化，从而支持多轮上下文。
  */
-export function initHistory(dbType: DbType = 'mysql'): ChatMessage[] {
-  return [{ role: 'system', content: systemPromptFor(dbType) }]
+export function initHistory(dbType: DbType = 'mysql', locale: 'zh-CN' | 'en' = 'zh-CN'): ChatMessage[] {
+  return [{ role: 'system', content: systemPromptFor(dbType, locale) }]
+}
+
+/**
+ * 判断对话历史的 system 提示词是否仍与当前界面语言一致。
+ *
+ * 为什么需要它：切换语言只替换 system 一条是不够的——历史里累积的 user / assistant /
+ * tool 回灌仍是旧语言，模型会跟随上下文继续用旧语言回答；同时缓存键窗口不含 system，
+ * 旧语言响应可能被回放。因此一旦 system 漂移，调用方必须重置该连接历史并清空其缓存。
+ */
+export function systemLanguageChanged(
+  history: ChatMessage[],
+  dbType: DbType,
+  locale: 'zh-CN' | 'en'
+): boolean {
+  const expected = initHistory(dbType, locale)[0]
+  const current = history[0]
+  return !current || current.role !== 'system' || current.content !== expected.content
 }
 
 /** completeWithCache 的入参：描述一次模型调用的全部缓存要素 */
@@ -548,11 +701,15 @@ export async function runAgent(params: {
   cacheNamespace?: string
   /** 模型上下文窗口（token），发送前按预算裁剪消息 */
   contextWindow?: number
+  /** 界面语言：决定发给模型的工具定义语言（英文界面下 explanation 要求用英文说明） */
+  locale?: 'zh-CN' | 'en'
 }): Promise<AgentResult> {
   const { db, llm, request, history, onStep, llmClient = chatWithTools, shouldAbort, signal } = params
   const dbType = params.dbType ?? 'mysql'
   const cacheNamespace = params.cacheNamespace ?? ''
   const contextWindow = params.contextWindow
+  const locale: Locale = params.locale ?? 'zh-CN'
+  const tools = toolsForLocale(locale)
   const taskRunId = params.runId ?? makeRunId()
   const steps: AgentStep[] = []
   // 带 id 的步骤就地更新（状态推进），否则追加；每条步骤都打上本次任务的 runId
@@ -565,7 +722,7 @@ export async function runAgent(params: {
   }
 
   // 在已有历史（含多轮上下文）基础上追加本轮用户请求（含附件）
-  history.push({ role: 'user', content: buildUserContent(request, params.attachments) })
+  history.push({ role: 'user', content: buildUserContent(request, params.attachments, locale) })
   // 缓存窗口起点：只取「本次任务的用户消息及其之后」的对话作为缓存键，
   // 这样同一请求在重新执行 / 新标签页 / 重连恢复时都能命中（见 llmCache.ts）。
   const taskStartIndex = history.length - 1
@@ -587,7 +744,7 @@ export async function runAgent(params: {
 
     // —— 模型调用状态步骤：等待模型响应 → 思考中 / 深度思考中 → 模型响应中 ——
     const llmStepId = `llm-${i}`
-    const progress = createLlmProgress(llmStepId, emit)
+    const progress = createLlmProgress(llmStepId, emit, locale)
     progress.pushPhase('waiting')
 
     // 先查缓存：命中则回放响应，不再调用大模型
@@ -600,7 +757,7 @@ export async function runAgent(params: {
       // 缓存键：当前任务窗口 + 最近上下文，既能区分上下文又保持较高命中率
       cacheMessages: history.slice(Math.max(taskStartIndex - CACHE_CONTEXT_MESSAGES, 0)),
       contextWindow,
-      tools: TOOLS,
+      tools,
       signal,
       onDelta: (delta) => progress.pushDelta(delta),
       llmClient
@@ -612,7 +769,7 @@ export async function runAgent(params: {
         id: llmStepId,
         type: 'status',
         phase: 'done',
-        text: '缓存命中，跳过模型调用',
+        text: locale === 'en' ? 'Cache hit, model call skipped' : '缓存命中，跳过模型调用',
         status: 'done',
         // 保留缓存的思考 / 响应内容，便于展开查看（命中未真实消耗 token）
         data: { cacheHit: true, reasoning: completion.reasoning ?? '', content: completion.content ?? '' },
@@ -630,7 +787,7 @@ export async function runAgent(params: {
       // 正常收尾：记录 assistant 的最终回复
       history.push({ role: 'assistant', content: completion.content || '' })
       return {
-        answer: normalizeFinalAnswer(completion.content),
+        answer: normalizeFinalAnswer(completion.content, locale),
         steps,
         pendingAction,
         pendingToolCallId,
@@ -652,7 +809,7 @@ export async function runAgent(params: {
     for (let ti = 0; ti < toolCalls.length; ti++) {
       const call = toolCalls[ti]
       const toolStepId = `tool-${i}-${ti}`
-      const running = toolRunningInfo(call, dbType)
+      const running = toolRunningInfo(call, dbType, locale)
       emit({
         id: toolStepId,
         type: 'status',
@@ -662,7 +819,7 @@ export async function runAgent(params: {
         data: running.data,
         time: Date.now()
       })
-      const result = await dispatchTool(call, db, emit, toolStepId, dbType)
+      const result = await dispatchTool(call, db, emit, toolStepId, dbType, locale)
       if (result.pending) {
         // 写操作方案：保留 function call 处于“打开”状态，不回填工具结果，
         // 待用户在界面逐条确认（ai:approveWrite）后再继续对话。
@@ -698,7 +855,10 @@ export async function runAgent(params: {
     // 本轮工具调用处理完：若有写操作方案等待确认，直接收敛，不再发起下一轮推理
     if (pendingAction) {
       return {
-        answer: '已生成写操作方案，等待你在界面上确认执行。',
+        answer:
+          locale === 'en'
+            ? 'A write proposal was created and is waiting for your confirmation in the UI.'
+            : '已生成写操作方案，等待你在界面上确认执行。',
         steps,
         pendingAction,
         pendingToolCallId,
@@ -712,7 +872,10 @@ export async function runAgent(params: {
 
   if (pendingAction) {
     return {
-      answer: '已生成写操作方案，等待你在界面上确认执行。',
+      answer:
+        locale === 'en'
+          ? 'A write proposal was created and is waiting for your confirmation in the UI.'
+          : '已生成写操作方案，等待你在界面上确认执行。',
       steps,
       pendingAction,
       pendingToolCallId,
@@ -722,9 +885,18 @@ export async function runAgent(params: {
       cacheHits
     }
   }
-  emit({ type: 'warn', text: '已达到最大推理步数，仍未得出结论，请尝试更明确的需求描述。' })
+  emit({
+    type: 'warn',
+    text:
+      locale === 'en'
+        ? 'Maximum reasoning steps reached without a conclusion. Try a more specific request.'
+        : '已达到最大推理步数，仍未得出结论，请尝试更明确的需求描述。'
+  })
   return {
-    answer: '已达到最大推理步数，请简化需求或分步执行。',
+    answer:
+      locale === 'en'
+        ? 'Maximum reasoning steps reached. Simplify the request or split it into steps.'
+        : '已达到最大推理步数，请简化需求或分步执行。',
     steps,
     pendingAction,
     pendingToolCallId,
@@ -774,11 +946,15 @@ export async function continueConversation(params: {
   cacheNamespace?: string
   /** 模型上下文窗口（token），发送前按预算裁剪消息 */
   contextWindow?: number
+  /** 界面语言：决定发给模型的工具定义语言（英文界面下 explanation 要求用英文说明） */
+  locale?: 'zh-CN' | 'en'
 }): Promise<ContinueResult> {
   const { llm, history, onStep, llmClient = chatWithTools, shouldAbort, signal } = params
   const dbType = params.dbType ?? 'mysql'
   const cacheNamespace = params.cacheNamespace ?? ''
   const contextWindow = params.contextWindow
+  const locale: Locale = params.locale ?? 'zh-CN'
+  const tools = toolsForLocale(locale)
   const taskRunId = params.runId ?? makeRunId()
   const steps: AgentStep[] = []
   const emit = (s: AgentStep) => {
@@ -802,7 +978,7 @@ export async function continueConversation(params: {
     shouldAbort?.() // 每轮推理前检查是否已被手动停止
     totalCalls += 1
 
-    const progress = createLlmProgress(`continue-llm-${round}`, emit)
+    const progress = createLlmProgress(`continue-llm-${round}`, emit, locale)
     progress.pushPhase('waiting')
 
     const { completion, fromCache } = await completeWithCache({
@@ -811,7 +987,7 @@ export async function continueConversation(params: {
       llm,
       messages: history,
       contextWindow,
-      tools: TOOLS,
+      tools,
       signal,
       onDelta: (delta) => progress.pushDelta(delta),
       llmClient
@@ -823,7 +999,7 @@ export async function continueConversation(params: {
         id: `continue-llm-${round}`,
         type: 'status',
         phase: 'done',
-        text: '缓存命中，跳过模型调用',
+        text: locale === 'en' ? 'Cache hit, model call skipped' : '缓存命中，跳过模型调用',
         status: 'done',
         data: { cacheHit: true, reasoning: completion.reasoning ?? '', content: completion.content ?? '' },
         time: Date.now()
@@ -841,7 +1017,7 @@ export async function continueConversation(params: {
       history.push({ role: 'assistant', content })
       if (content.trim()) emit({ type: 'result', text: content })
       return {
-        answer: normalizeFinalAnswer(content),
+        answer: normalizeFinalAnswer(content, locale),
         usage: usageTotal,
         finishedAt: Date.now(),
         cacheHits,
@@ -861,7 +1037,7 @@ export async function continueConversation(params: {
     for (let ti = 0; ti < toolCalls.length; ti++) {
       const call = toolCalls[ti]
       const toolStepId = `continue-tool-${round}-${ti}`
-      const running = toolRunningInfo(call, dbType)
+      const running = toolRunningInfo(call, dbType, locale)
       emit({
         id: toolStepId,
         type: 'status',
@@ -873,8 +1049,13 @@ export async function continueConversation(params: {
       })
       // 未传 db 时无法执行工具：给模型回灌明确错误，让它改用文字说明
       const result = params.db
-        ? await dispatchTool(call, params.db, emit, toolStepId, dbType)
-        : { content: `错误：续写阶段未连接数据库工具，无法执行 ${call.function.name}。请用文字说明后续操作。` }
+        ? await dispatchTool(call, params.db, emit, toolStepId, dbType, locale)
+        : {
+            content:
+              locale === 'en'
+                ? `Error: no database tool is attached during continuation, so ${call.function.name} cannot run. Describe the remaining steps in text instead.`
+                : `错误：续写阶段未连接数据库工具，无法执行 ${call.function.name}。请用文字说明后续操作。`
+          }
       if (result.pending) {
         const act = {
           sql: result.pending.sql,
@@ -909,7 +1090,10 @@ export async function continueConversation(params: {
     // 本轮产生了新的写操作方案：挂起等待用户再次确认
     if (pendingAction) {
       return {
-        answer: '已生成后续写操作方案，等待你在界面上确认执行。',
+        answer:
+          locale === 'en'
+            ? 'A follow-up write proposal was created and is waiting for your confirmation in the UI.'
+            : '已生成后续写操作方案，等待你在界面上确认执行。',
         usage: usageTotal,
         finishedAt: Date.now(),
         cacheHits,
@@ -922,7 +1106,10 @@ export async function continueConversation(params: {
   }
 
   return {
-    answer: '已达到最大推理步数，请简化需求或分步执行。',
+    answer:
+      locale === 'en'
+        ? 'Maximum reasoning steps reached. Simplify the request or split it into steps.'
+        : '已达到最大推理步数，请简化需求或分步执行。',
     usage: usageTotal,
     finishedAt: Date.now(),
     cacheHits,
@@ -941,39 +1128,54 @@ function parseToolArgs(call: ToolCall): Record<string, any> {
 }
 
 /** 工具开始执行时的展示信息（label + 详情数据） */
-function toolRunningInfo(call: ToolCall, dbType: DbType = 'mysql'): { label: string; data: any } {
+function toolRunningInfo(
+  call: ToolCall,
+  dbType: DbType = 'mysql',
+  locale: Locale = 'zh-CN'
+): { label: string; data: any } {
   const args = parseToolArgs(call)
+  const en = locale === 'en'
+  const table = String(args.table || '')
   switch (call.function.name) {
     case 'list_tables':
-      return { label: '读取表列表中', data: { tool: 'list_tables', args: '正在读取数据库中的表…' } }
+      return {
+        label: en ? 'Reading table list' : '读取表列表中',
+        data: { tool: 'list_tables', args: en ? 'Reading tables from the database…' : '正在读取数据库中的表…' }
+      }
     case 'describe_table':
       return {
-        label: `查看表结构中：${args.table || ''}`,
-        data: { tool: 'describe_table', args: `表：${args.table || ''}` }
+        label: en ? `Inspecting table structure: ${table}` : `查看表结构中：${table}`,
+        data: { tool: 'describe_table', args: en ? `Table: ${table}` : `表：${table}` }
       }
     case 'sample_rows':
       return {
-        label: `抽样数据中：${args.table || ''}`,
+        label: en ? `Sampling rows: ${table}` : `抽样数据中：${table}`,
         data: {
           tool: 'sample_rows',
-          args: `表：${args.table || ''}，抽样 ${Number(args.limit) || 20} 行`
+          args: en
+            ? `Table: ${table}, sampling ${Number(args.limit) || 20} rows`
+            : `表：${table}，抽样 ${Number(args.limit) || 20} 行`
         }
       }
     case 'execute_readonly_sql':
       return {
-        label: dbType === 'redis'
-          ? 'Redis 命令执行中'
-          : dbType === 'mongodb' ? 'MongoDB 查询执行中' : 'SQL 执行中',
+        label: en
+          ? dbType === 'redis'
+            ? 'Running Redis command'
+            : dbType === 'mongodb' ? 'Running MongoDB query' : 'Running SQL'
+          : dbType === 'redis'
+            ? 'Redis 命令执行中'
+            : dbType === 'mongodb' ? 'MongoDB 查询执行中' : 'SQL 执行中',
         data: { tool: 'execute_readonly_sql', sql: String(args.sql || '') }
       }
     case 'propose_write':
       return {
-        label: '生成写操作方案中',
+        label: en ? 'Creating write proposal' : '生成写操作方案中',
         data: { tool: 'propose_write', sql: String(args.sql || '') }
       }
     default:
       return {
-        label: `执行工具：${call.function.name}`,
+        label: en ? `Running tool: ${call.function.name}` : `执行工具：${call.function.name}`,
         data: { tool: call.function.name, args: call.function.arguments }
       }
   }
@@ -984,7 +1186,8 @@ async function dispatchTool(
   db: DbAdapter,
   emit: (s: AgentStep) => void,
   stepId: string,
-  dbType: DbType
+  dbType: DbType,
+  locale: Locale = 'zh-CN'
 ): Promise<{
   content: string
   pending?: { sql: string; explanation: string }
@@ -997,33 +1200,46 @@ async function dispatchTool(
   const settle = (phase: StepPhase, text: string, data: any) =>
     emit({ id: stepId, type: 'status', phase, text, status: phase === 'error' ? 'error' : 'done', data, time: Date.now() })
 
+  const en = locale === 'en'
   switch (name) {
     case 'list_tables': {
       const tables = await db.listTables()
-      settle('tool', `读取表列表（${tables.length} 个）`, {
+      settle('tool', en ? `Read table list (${tables.length})` : `读取表列表（${tables.length} 个）`, {
         tool: 'list_tables',
-        result: tables.join(', ') || '无'
+        result: tables.join(', ') || (en ? '(none)' : '无')
       })
-      return { content: `表列表（共 ${tables.length} 个）：${formatNameList(tables)}` }
+      return {
+        content: en
+          ? `Table list (${tables.length} total): ${formatNameList(tables, locale)}`
+          : `表列表（共 ${tables.length} 个）：${formatNameList(tables, locale)}`
+      }
     }
     case 'describe_table': {
       const info = await db.describeTable(String(args.table || ''))
-      settle('tool', `查看表结构：${info.table}（${info.columns.length} 个字段）`, {
-        tool: 'describe_table',
-        args: `表：${info.table}`,
-        result: info.columns.map((c) => `${c.name} ${c.type}`).join('\n')
-      })
+      settle(
+        'tool',
+        en
+          ? `Inspect table structure: ${info.table} (${info.columns.length} columns)`
+          : `查看表结构：${info.table}（${info.columns.length} 个字段）`,
+        {
+          tool: 'describe_table',
+          args: en ? `Table: ${info.table}` : `表：${info.table}`,
+          result: info.columns.map((c) => `${c.name} ${c.type}`).join('\n')
+        }
+      )
       return {
         content: (() => {
           const cols = info.columns
             .slice(0, MAX_DESCRIBE_COLUMNS)
             .map((c) => `${c.name} ${c.type}${c.comment ? `  // ${c.comment}` : ''}`)
-          const more =
-            info.columns.length > MAX_DESCRIBE_COLUMNS
-              ? `\n… 还有 ${info.columns.length - MAX_DESCRIBE_COLUMNS} 个字段未展示`
-              : ''
+          const hidden = info.columns.length - MAX_DESCRIBE_COLUMNS
+          const more = hidden > 0 ? (en ? `\n… ${hidden} more column(s) not shown` : `\n… 还有 ${hidden} 个字段未展示`) : ''
           return capTextBlock(
-            `表 ${info.table} 注释：${info.comment || '（无）'}\n字段（共 ${info.columns.length} 个）：\n${cols.join('\n') || '(无)'}${more}`
+            en
+              ? `Table ${info.table} comment: ${info.comment || '(none)'}\nColumns (${info.columns.length} total):\n${cols.join('\n') || '(none)'}${more}`
+              : `表 ${info.table} 注释：${info.comment || '（无）'}\n字段（共 ${info.columns.length} 个）：\n${cols.join('\n') || '(无)'}${more}`,
+            MAX_RESULT_CHARS,
+            locale
           )
         })()
       }
@@ -1031,48 +1247,65 @@ async function dispatchTool(
     case 'sample_rows': {
       const limit = Number(args.limit) || 20
       const res = await db.sampleRows(String(args.table || ''), limit)
-      settle('tool', `抽样 ${args.table} 前 ${res.rows.length} 行`, {
-        tool: 'sample_rows',
-        args: `表：${args.table}，抽样 ${limit} 行`,
-        result: `返回 ${res.rows.length} 行`,
-        rows: res.rows.length
-      })
-      return { content: formatRows(res.columns, res.rows), data: res }
+      settle(
+        'tool',
+        en ? `Sample first ${res.rows.length} row(s) of ${args.table}` : `抽样 ${args.table} 前 ${res.rows.length} 行`,
+        {
+          tool: 'sample_rows',
+          args: en ? `Table: ${args.table}, sample ${limit} rows` : `表：${args.table}，抽样 ${limit} 行`,
+          result: en ? `${res.rows.length} row(s)` : `返回 ${res.rows.length} 行`,
+          rows: res.rows.length
+        }
+      )
+      return { content: formatRows(res.columns, res.rows, locale), data: res }
     }
     case 'execute_readonly_sql': {
       const sql = String(args.sql || '').trim()
       // 守卫必须按数据库类型判定：Redis 命令 / MongoDB JSON 不是 SQL
       if (!isReadonlyCommand(sql, dbType)) {
-        const noun = commandNoun(dbType)
-        settle('error', `${noun}被拒绝（非只读）`, {
+        const noun = commandNoun(dbType, locale)
+        settle('error', en ? `${noun} rejected (not read-only)` : `${noun}被拒绝（非只读）`, {
           tool: 'execute_readonly_sql',
           sql,
-          result: `该${noun}不是只读操作，已提示 Agent 改用 propose_write。`
+          result: en
+            ? `This ${noun} is not read-only; the Agent was told to use propose_write instead.`
+            : `该${noun}不是只读操作，已提示 Agent 改用 propose_write。`
         })
         return {
-          content: `错误：该${noun}不是只读操作（${sql.slice(0, 100)}）。写操作请使用 propose_write 工具提交方案。`
+          content: en
+            ? `Error: this ${noun} is not read-only (${sql.slice(0, 100)}). Use the propose_write tool to submit write operations.`
+            : `错误：该${noun}不是只读操作（${sql.slice(0, 100)}）。写操作请使用 propose_write 工具提交方案。`
         }
       }
       try {
         const res = await db.runReadonlySql(sql)
         // SQL 步骤仍单独推送：结果区与「最近 SQL」依赖它
         emit({ type: 'sql', text: sql, data: res })
-        settle('tool', `${commandNoun(dbType)}执行完成（返回 ${res.rows.length} 行，耗时 ${res.durationMs}ms）`, {
-          tool: 'execute_readonly_sql',
-          sql,
-          result: `返回 ${res.rows.length} 行，耗时 ${res.durationMs}ms`,
-          rows: res.rows.length,
-          durationMs: res.durationMs
-        })
-        return { content: formatRows(res.columns, res.rows), data: res }
+        settle(
+          'tool',
+          en
+            ? `${commandNoun(dbType, locale)} executed (${res.rows.length} row(s), ${res.durationMs}ms)`
+            : `${commandNoun(dbType, locale)}执行完成（返回 ${res.rows.length} 行，耗时 ${res.durationMs}ms）`,
+          {
+            tool: 'execute_readonly_sql',
+            sql,
+            result: en ? `${res.rows.length} row(s), ${res.durationMs}ms` : `返回 ${res.rows.length} 行，耗时 ${res.durationMs}ms`,
+            rows: res.rows.length,
+            durationMs: res.durationMs
+          }
+        )
+        return { content: formatRows(res.columns, res.rows, locale), data: res }
       } catch (e) {
         // —— 自愈：只读查询执行失败时，把错误回灌给模型而非直接崩溃，
         // 引导其先查看真实表结构、修正字段名后重新执行。
         const msg = e instanceof Error ? e.message : String(e)
-        const noun = commandNoun(dbType)
-        let content =
-          `【${noun}执行失败】${msg}\n` +
-          `该${noun}执行出错。请先调用 describe_table 查看相关表的真实字段结构，确认字段名拼写与是否存在后，再修正并重新执行这条${noun}。不要凭记忆臆测字段名。`
+        const noun = commandNoun(dbType, locale)
+        let content = en
+          ? `【${noun} failed】${msg}\n` +
+            `The ${noun} failed. Call describe_table first to inspect the real column structure of the related table(s), ` +
+            `confirm that the column names are spelled correctly and exist, then fix and re-run this ${noun}. Never guess column names from memory.`
+          : `【${noun}执行失败】${msg}\n` +
+            `该${noun}执行出错。请先调用 describe_table 查看相关表的真实字段结构，确认字段名拼写与是否存在后，再修正并重新执行这条${noun}。不要凭记忆臆测字段名。`
         // SQL 类数据库：自动附上「确定性诊断结论」（关键字 / 表名 / 字段名
         // 一次性核对 + 真实字段清单），最大化二次修正成功率。
         // 容错表提取保证 FROM 拼成 feom 时依然能定位主表、拿到真实结构。
@@ -1099,29 +1332,34 @@ async function dispatchTool(
                 // 表不存在或描述失败：跳过，诊断会给出「表不存在」结论
               }
             }
-            const diagnosis = diagnoseSql({ sql, error: msg, realTables, schemas })
+            const diagnosis = diagnoseSql({ sql, error: msg, realTables, schemas, locale })
             content += '\n\n' + diagnosis.facts
-            content +=
-              '\n请据此一次性修好全部问题后重新执行；修正 SQL 只能使用上述真实字段，' +
-              '不要再次引用不存在的字段或拼错关键字。'
+            content += en
+              ? '\nFix every issue listed above at once and re-run; the corrected SQL may only use the real columns listed above, and must not reference non-existent columns or misspelled keywords again.'
+              : '\n请据此一次性修好全部问题后重新执行；修正 SQL 只能使用上述真实字段，' +
+                '不要再次引用不存在的字段或拼错关键字。'
           } catch {
             // 诊断整体失败时退回原兜底：至少附上主表真实字段
             const table = extractPrimaryTable(sql)
             if (table) {
               try {
                 const info = await db.describeTable(table)
-                content +=
-                  `\n\n表 ${info.table} 的真实字段（共 ${info.columns.length} 个）：\n` +
-                  info.columns
-                    .map((c) => `- ${c.name} ${c.type}${c.comment ? `  // ${c.comment}` : ''}`)
-                    .join('\n')
+                content += en
+                  ? `\n\nReal columns of table ${info.table} (${info.columns.length} total):\n` +
+                    info.columns
+                      .map((c) => `- ${c.name} ${c.type}${c.comment ? `  // ${c.comment}` : ''}`)
+                      .join('\n')
+                  : `\n\n表 ${info.table} 的真实字段（共 ${info.columns.length} 个）：\n` +
+                    info.columns
+                      .map((c) => `- ${c.name} ${c.type}${c.comment ? `  // ${c.comment}` : ''}`)
+                      .join('\n')
               } catch {
                 // 表名解析不准或表不存在：不附加结构，交由模型自行 describe_table
               }
             }
           }
         }
-        settle('error', `${noun}执行失败：${msg.slice(0, 120)}`, {
+        settle('error', en ? `${noun} failed: ${msg.slice(0, 120)}` : `${noun}执行失败：${msg.slice(0, 120)}`, {
           tool: 'execute_readonly_sql',
           sql,
           result: msg
@@ -1136,12 +1374,14 @@ async function dispatchTool(
       // 这样每一条都会在界面单独列出、单独确认，不会一次确认执行掉全部。
       const statements = splitSqlStatements(sql)
       if (statements.length > 1) {
-        const msg = `一次只能提交一条写操作，但你提交了 ${statements.length} 条。请分多次调用 propose_write，逐条提交、逐条由用户确认。`
-        settle('error', '写操作方案已拒绝（含多条语句）', { tool: 'propose_write', sql, result: msg })
-        return { content: `错误：${msg}` }
+        const msg = en
+          ? `Only one write operation may be submitted per call, but you submitted ${statements.length}. Call propose_write several times instead: one statement per call, confirmed by the user one by one.`
+          : `一次只能提交一条写操作，但你提交了 ${statements.length} 条。请分多次调用 propose_write，逐条提交、逐条由用户确认。`
+        settle('error', en ? 'Write proposal rejected (multiple statements)' : '写操作方案已拒绝（含多条语句）', { tool: 'propose_write', sql, result: msg })
+        return { content: en ? `Error: ${msg}` : `错误：${msg}` }
       }
       emit({ type: 'sql', text: sql })
-      settle('tool', '已生成写操作方案，等待确认', {
+      settle('tool', en ? 'Write proposal created, waiting for confirmation' : '已生成写操作方案，等待确认', {
         tool: 'propose_write',
         sql,
         result: explanation
@@ -1156,26 +1396,36 @@ async function dispatchTool(
         : []
       const explanation = String(args.explanation || '')
       if (!['truncate', 'delete', 'drop'].includes(operation)) {
-        const msg = `无效的批量操作类型：${operation}，只支持 truncate / delete / drop。`
-        settle('error', '批量操作方案已拒绝', { tool: 'propose_table_action', result: msg })
-        return { content: `错误：${msg}` }
+        const msg = en
+          ? `Invalid batch operation type: ${operation}. Only truncate / delete / drop are supported.`
+          : `无效的批量操作类型：${operation}，只支持 truncate / delete / drop。`
+        settle('error', en ? 'Batch operation rejected' : '批量操作方案已拒绝', { tool: 'propose_table_action', result: msg })
+        return { content: en ? `Error: ${msg}` : `错误：${msg}` }
       }
       if (tables.length === 0) {
-        const msg = '表名清单为空，请先调用 list_tables 确认要操作的表。'
-        settle('error', '批量操作方案已拒绝', { tool: 'propose_table_action', result: msg })
-        return { content: `错误：${msg}` }
+        const msg = en
+          ? 'The table list is empty. Call list_tables first to confirm which tables to operate on.'
+          : '表名清单为空，请先调用 list_tables 确认要操作的表。'
+        settle('error', en ? 'Batch operation rejected' : '批量操作方案已拒绝', { tool: 'propose_table_action', result: msg })
+        return { content: en ? `Error: ${msg}` : `错误：${msg}` }
       }
-      settle('tool', `已生成多表操作清单（${tables.length} 张表），等待勾选确认`, {
-        tool: 'propose_table_action',
-        operation,
-        tables,
-        result: explanation
-      })
+      settle(
+        'tool',
+        en
+          ? `Batch operation list created (${tables.length} table(s)), waiting for selection and confirmation`
+          : `已生成多表操作清单（${tables.length} 张表），等待勾选确认`,
+        {
+          tool: 'propose_table_action',
+          operation,
+          tables,
+          result: explanation
+        }
+      )
       // 不回填工具结果：保留 function call 打开状态，等待用户在界面勾选表并确认
       return { content: '', tablePending: { operation, tables, explanation } }
     }
     default:
-      settle('error', `未知工具：${name}`, { tool: name, args: call.function.arguments })
-      return { content: `未知工具：${name}` }
+      settle('error', en ? `Unknown tool: ${name}` : `未知工具：${name}`, { tool: name, args: call.function.arguments })
+      return { content: en ? `Unknown tool: ${name}` : `未知工具：${name}` }
   }
 }

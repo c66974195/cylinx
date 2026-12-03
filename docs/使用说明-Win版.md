@@ -19,8 +19,9 @@ Cylinx 把「数据库连接 / 表结构浏览 / SQL 查询 / AI 问答」放在
 1. 下载 `Cylinx-0.1.0-win-x64-Setup.exe`，双击运行。
 2. 若出现蓝色提示「Windows 已保护你的电脑」：点 **更多信息 → 仍要运行**。
    > 本软件未购买商业代码签名证书，Windows SmartScreen 会对未签名的 installer 弹出提示，这是正常现象，不代表文件有病毒。
-3. 安装向导中可选择安装目录，默认装到当前用户的 `%LOCALAPPDATA%\Programs\Cylinx`，**不需要管理员权限**；建议勾选「创建桌面快捷方式」。
-4. 安装完成后从桌面或开始菜单启动 Cylinx。
+3. 安装包启动后会先弹出语言选择对话框，可选 **English** 或 **简体中文**；选择后点 **OK**，后续安装向导（含安装进度）将以所选语言显示。
+4. 安装向导中可选择安装目录，默认装到当前用户的 `%LOCALAPPDATA%\Programs\Cylinx`，**不需要管理员权限**；建议勾选「创建桌面快捷方式」。
+5. 安装完成后从桌面或开始菜单启动 Cylinx。
 
 > 免安装用法：`release/win-unpacked/Cylinx.exe` 可直接双击运行（需保留整个 `win-unpacked` 目录）。如需单文件便携版，在开发者环境执行 `npx electron-builder --win portable --x64 -c.directories.output=release` 生成 `*-Portable.exe`。
 

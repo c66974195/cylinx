@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { DB_TYPE_INFO, DB_TYPES, type ConnectionProfile, type DbType } from '../types'
+import { t } from '../i18n'
 
 const EMPTY: ConnectionProfile = {
   id: '',
@@ -87,8 +88,8 @@ export function ConnectionModal() {
     if (!form.host.trim() || !form.user.trim() || missingDatabase) {
       setErr(
         needsDatabase
-          ? '主机、用户名和数据库为必填'
-          : '主机和用户名为必填'
+          ? t('主机、用户名和数据库为必填')
+          : t('主机和用户名为必填')
       )
       return false
     }
@@ -115,7 +116,7 @@ export function ConnectionModal() {
   const testConn = async () => {
     if (!validate()) return
     setErr('')
-    setTestState({ busy: true, msg: '测试中…', ok: false })
+    setTestState({ busy: true, msg: t('测试中…'), ok: false })
     const res = await window.api.db.testConnection({
       ...form,
       database: form.type === 'redis' ? form.database || '0' : form.database
@@ -123,7 +124,7 @@ export function ConnectionModal() {
     if (res.ok && res.data) {
       setTestState({ busy: false, msg: res.data.message, ok: true })
     } else {
-      setTestState({ busy: false, msg: res.error || '连接失败', ok: false })
+      setTestState({ busy: false, msg: res.error || t('连接失败'), ok: false })
     }
   }
 
@@ -132,11 +133,11 @@ export function ConnectionModal() {
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-title">
           {isReconnect
-            ? `连接数据库（${editingConn?.name}）`
-            : `新建数据库连接（${DB_TYPE_INFO[form.type].label}）`}
+            ? t('连接数据库（{name}）', { name: editingConn?.name ?? '' })
+            : t('新建数据库连接（{name}）', { name: DB_TYPE_INFO[form.type].label })}
         </div>
         <div className="form-grid">
-          <label>数据库类型</label>
+          <label>{t('数据库类型')}</label>
           <select value={form.type} onChange={(e) => changeType(e.target.value as DbType)}>
             {DB_TYPES.map((t) => (
               <option key={t} value={t}>
@@ -144,33 +145,33 @@ export function ConnectionModal() {
               </option>
             ))}
           </select>
-          <label>连接名</label>
+          <label>{t('连接名')}</label>
           <input
-            placeholder="可选，默认 user@host"
+            placeholder={t('可选，默认 user@host')}
             value={form.name}
             onChange={(e) => update('name', e.target.value)}
           />
-          <label>主机</label>
+          <label>{t('主机')}</label>
           <input value={form.host} onChange={(e) => update('host', e.target.value)} />
-          <label>端口</label>
+          <label>{t('端口')}</label>
           <input
             type="number"
             value={form.port}
             onChange={(e) => update('port', Number(e.target.value))}
           />
-          <label>用户名</label>
+          <label>{t('用户名')}</label>
           <input value={form.user} onChange={(e) => update('user', e.target.value)} />
-          <label>密码</label>
+          <label>{t('密码')}</label>
           <input
             type="password"
-            placeholder={isReconnect ? '请填写密码以连接' : '可选'}
+            placeholder={isReconnect ? t('请填写密码以连接') : t('可选')}
             value={form.password}
             onChange={(e) => {
               passwordDirtyRef.current = true
               update('password', e.target.value)
             }}
           />
-          <label>数据库</label>
+          <label>{t('数据库')}</label>
           <input
             value={form.database ?? ''}
             onChange={(e) => update('database', e.target.value)}
@@ -199,7 +200,7 @@ export function ConnectionModal() {
           </button>
           {!connecting ? (
             <button className="btn primary" onClick={submit}>
-              {isReconnect ? '连接' : '保存并连接'}
+              {isReconnect ? t('连接') : t('保存并连接')}
             </button>
           ) : null}
         </div>

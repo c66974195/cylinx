@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import type { TokenUsage } from '../types'
 import { DEFAULT_CONTEXT_WINDOW } from '../types'
 import { cacheHitPct } from '../agentSteps'
+import { t } from '../i18n'
 
 /** 环形图半径与周长（SVG viewBox 36x36，圆心 18,18，半径 15） */
 const R = 15
@@ -100,9 +101,9 @@ export function ContextUsageRing() {
 
   const title = !hasData
     ? cacheHits > 0
-      ? `上下文使用：本次任务 ${cacheHits} 次调用全部命中缓存，未请求大模型`
-      : '上下文使用：暂无用量（执行一次任务后显示）'
-    : `上下文使用：${fmt(used)} / ${fmt(windowTokens)} tok（${pct}%）\n缓存命中率：${cachePct}%（${cacheHits}/${totalCalls} 次）\n模型：${activeModel?.name || '当前模型'}\n提示：占比较高时可点模型下拉框「配置模型」调大上下文窗口`
+      ? t('上下文使用：本次任务 {n} 次调用全部命中缓存，未请求大模型', { n: cacheHits })
+      : t('上下文使用：暂无用量（执行一次任务后显示）')
+    : `${t('上下文使用：{used} / {window} tok（{pct}%）', { used: fmt(used), window: fmt(windowTokens), pct })}\n${t('缓存命中率：{pct}%（{hits}/{calls} 次）', { pct: cachePct, hits: cacheHits, calls: totalCalls })}\n${t('模型：{name}', { name: activeModel?.name || t('当前模型') })}\n${t('提示：占比较高时可点模型下拉框「配置模型」调大上下文窗口')}`
 
   return (
     <div
@@ -111,7 +112,7 @@ export function ContextUsageRing() {
       role="button"
       tabIndex={0}
       aria-expanded={open}
-      aria-label="上下文使用情况，点击查看详情"
+      aria-label={t('上下文使用情况，点击查看详情')}
       title={open ? undefined : title}
       onClick={toggle}
       onKeyDown={(e) => {
@@ -140,43 +141,43 @@ export function ContextUsageRing() {
           style={{ left: pos.left, top: pos.top }}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="ctx-ring-pop-title">上下文使用</div>
+          <div className="ctx-ring-pop-title">{t('上下文使用')}</div>
           <div className="ctx-ring-pop-row">
-            <span>已用 token</span>
+            <span>{t('已用 token')}</span>
             <b>{fmt(used)} tok</b>
           </div>
           <div className="ctx-ring-pop-row">
-            <span>上下文窗口</span>
+            <span>{t('上下文窗口')}</span>
             <b>{fmt(windowTokens)} tok</b>
           </div>
           <div className="ctx-ring-pop-row">
-            <span>占比</span>
+            <span>{t('占比')}</span>
             <b style={{ color: hasData ? color : 'var(--text-dim)' }}>{pct}%</b>
           </div>
           <div className="ctx-ring-pop-row">
-            <span>Prompt / 补全</span>
+            <span>{t('Prompt / 补全')}</span>
             <b>{fmt(usage?.prompt ?? 0)} / {fmt(usage?.completion ?? 0)}</b>
           </div>
           <div
             className="ctx-ring-pop-row"
-            title={`命中 ${cacheHits} / ${totalCalls} 次模型调用`}
+            title={t('命中 {hits} / {calls} 次模型调用', { hits: cacheHits, calls: totalCalls })}
           >
-            <span>缓存命中率</span>
+            <span>{t('缓存命中率')}</span>
             <b style={cacheHits > 0 ? { color: 'var(--accent2)' } : undefined}>
-              {cacheHits > 0 ? `${cachePct}%` : '未命中'}
+              {cacheHits > 0 ? `${cachePct}%` : t('未命中')}
             </b>
           </div>
-          <div className="ctx-ring-pop-model" title={activeModel?.name || '未配置模型'}>
-            模型：{activeModel?.name || '未配置模型'}
+          <div className="ctx-ring-pop-model" title={activeModel?.name || t('未配置模型')}>
+            模型：{activeModel?.name || t('未配置模型')}
           </div>
           <div className="ctx-ring-pop-hint">
             {hasData
-              ? '占比较高时可点模型下拉框「配置模型」调大上下文窗口'
+              ? t('占比较高时可点模型下拉框「配置模型」调大上下文窗口')
               : cacheHits > 0 && totalCalls > 0 && cacheHits >= totalCalls
-                ? `本次任务 ${totalCalls} 次调用全部命中缓存，未请求大模型`
+                ? t('本次任务 {n} 次调用全部命中缓存，未请求大模型', { n: totalCalls })
                 : cacheHits > 0
-                  ? `缓存命中率 ${cachePct}%（${cacheHits}/${totalCalls} 次）`
-                  : '未命中缓存，调用会真实请求大模型'}
+                  ? t('缓存命中率 {pct}%（{hits}/{calls} 次）', { pct: cachePct, hits: cacheHits, calls: totalCalls })
+                  : t('未命中缓存，调用会真实请求大模型')}
           </div>
         </div>
       )}

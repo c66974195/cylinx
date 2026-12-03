@@ -54,6 +54,7 @@ import {
   shortLabel,
   lastRunId,
   TASK_DONE_TEXT,
+  taskDoneText,
   normalizeFinalAnswer,
   isDoneOnly,
   cacheHitPct
@@ -687,6 +688,15 @@ console.log('— 15. 空回复文案：不再显示「（未返回内容）」�
   ok('isDoneOnly 识别完成哨兵', isDoneOnly(TASK_DONE_TEXT) && isDoneOnly(' 任务完成 '))
   ok('isDoneOnly 不误判真实回答',
     !isDoneOnly('任务完成，共 3 行') && !isDoneOnly('') && !isDoneOnly(null))
+  ok('完成哨兵跟随界面语言：英文界面不显示中文「任务完成」',
+    taskDoneText('en') === 'Task complete' &&
+      normalizeFinalAnswer('', 'en') === 'Task complete' &&
+      isDoneOnly('Task complete', 'en') &&
+      !isDoneOnly('Task complete', 'zh-CN') &&
+      /normalizeFinalAnswer\(completion\.content, locale\)/.test(
+        readFileSync(path.join(process.cwd(), 'electron/aiAgent.ts'), 'utf-8')) &&
+      /isDoneOnly\(answer, locale\)/.test(
+        readFileSync(path.join(process.cwd(), 'src/components/AiPanel.tsx'), 'utf-8')))
   ok('缓存命中率：命中轮数 / 总调用轮数',
     cacheHitPct(1, 2) === 50 && cacheHitPct(2, 3) === 67 && cacheHitPct(3, 3) === 100)
   ok('缓存命中率：无调用或未命中为 0，且不超过 100',
@@ -936,7 +946,7 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
       /editor-toolbar/.test(editorTsx) &&
         ['保存', '添加字段', '插入字段', '删除字段'].every((s) => editorTsx.includes(s)))
     ok('编辑表：标签页包含 字段 / 索引 / 外键 / 选项 / 注释 / SQL 预览',
-      ["'columns', `字段", "'indexes', `索引", "'foreignKeys', `外键", "['options', '选项']", "['comment', '注释']", "['sql-preview', `SQL 预览"]
+      ["'columns', t('字段", "'indexes', t('索引", "'foreignKeys', t('外键", "['options', t('选项')]", "['comment', t('注释')]", "['sql-preview', `${t('SQL 预览"]
         .every((s) => editorTsx.includes(s)))
     ok('编辑表：SQL 预览复用 alterTableSql 实时展示变更语句',
       /import \{ alterTableSql \}/.test(editorTsx) &&
@@ -1362,7 +1372,7 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         /setPageSize:\s*\(size: number\)/.test(pagerStore) &&
         /api\.db\.queryPaged\(/.test(pagerStore))
     ok('分页 ResultGrid：分页控件与全局行号，无前端整表截断',
-      /title="上一页"/.test(pagerGrid) && /title="下一页"/.test(pagerGrid) &&
+      /title=\{t\('上一页'\)/.test(pagerGrid) && /title=\{t\('下一页'\)/.test(pagerGrid) &&
         /goToPage\(/.test(pagerGrid) &&
         /rowBase/.test(pagerGrid) && !/rows\.slice\(0, MAX\)/.test(pagerGrid))
     ok('转存 SQL：按列类型格式化日期/时间（不再输出 GMT 字符串）',
@@ -1413,7 +1423,7 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         /decisions\?: Array/.test(read('src/api.ts')) &&
         /逐条确认/.test(read('electron/ipc.ts')) && /reverse\(\)/.test(read('electron/ipc.ts')) && /explicit/.test(read('electron/ipc.ts')) && /只按用户明确指定的目标处理/.test(read('electron/ipc.ts')) && /并行提交/.test(read('electron/ipc.ts')) && /requestedCount/.test(read('electron/ipc.ts')) && /slice\(-requestedCount\)/.test(read('electron/ipc.ts')) && /是否删除/.test(read('electron/ipc.ts')) && /验证类请求/.test(read('electron/ipc.ts')))
     ok('写操作：preload 透传 decisions，主进程按逐条决定执行多条 SQL',
-      /ipcRenderer\.invoke\('ai:approveWrite', connId, sql, dbType, contextWindow, decisions\)/.test(read('electron/preload.ts')) &&
+      /ipcRenderer\.invoke\('ai:approveWrite', connId, sql, dbType, contextWindow, decisions, locale\)/.test(read('electron/preload.ts')) &&
         /decisions\?: Array/.test(read('electron/preload.ts')) &&
         /for \(const d of decisions\)/.test(read('electron/ipc.ts')) &&
         /executedSqls\.push\(\.\.\.actual\)/.test(read('electron/ipc.ts')))
@@ -1874,7 +1884,7 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
       /result-tab-close/.test(read('src/styles.css')) &&
       /resultTabSeq/.test(st) &&
       /get\(\)\.openResultTab\(/.test(st) &&
-      /`查询 \$\{/.test(st) &&
+      /tr\('查询 \{n\}'/.test(st) &&
       /result-sqlview/.test(read('src/components/ResultTabs.tsx')) &&
       /result-sqltoggle/.test(read('src/components/ResultTabs.tsx')) &&
       /\.result-sqlview\.expanded/.test(read('src/styles.css')) &&
@@ -2014,7 +2024,7 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
     ok('工作区标签：仅在已连接时显示，图标 + 标题 + 关闭 × + 新增 +',
       /if \(!activeConn\) return <>{children}<\/>/.test(wt) &&
       /workspace-tab-title/.test(wt) && /workspace-tab-close/.test(wt) &&
-      /workspace-tab-add/.test(wt) && /aria-label="新增标签"/.test(wt) &&
+      /workspace-tab-add/.test(wt) && /aria-label=\{t\('新增标签'\)/.test(wt) &&
       /双击重命名/.test(wt))
     ok('工作区标签：新增/删除/切换/重命名动作齐全且运行期锁切换',
       /addWorkspaceTab\(\)/.test(storeNow) && /removeWorkspaceTab\(id\)/.test(storeNow) &&
@@ -2129,7 +2139,7 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         /navigator\.clipboard\.writeText\(text\)/.test(read('src/components/ResultGrid.tsx')) &&
         /columns\.join\('\\t'\)/.test(read('src/components/ResultGrid.tsx')) &&
         /⧉ 复制/.test(read('src/components/ResultGrid.tsx')) &&
-        /paged && totalPages > 1 \? '⧉ 复制当前页' : '⧉ 复制'/.test(read('src/components/ResultGrid.tsx')))
+        /t\('⧉ 复制当前页'\) : t\('⧉ 复制'\)/.test(read('src/components/ResultGrid.tsx')))
     ok('全 app 按钮不可点击时一律不显示（格式化/片段/发送/运行/批量/弹窗/刷新）',
       /!disabled && value\.trim\(\) \? \(/.test(read('src/components/SqlEditor.tsx')) &&
         /!running && runIds\.length > 0 \? \(/.test(read('src/components/AiPanel.tsx')) &&
@@ -2271,7 +2281,7 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         /totalCalls/.test(rd('src/types.ts')) &&
         /aiCacheHits/.test(storeSrc) &&
         /aiTotalCalls/.test(storeSrc) &&
-        /缓存命中 \$\{cacheHitPct\(cacheHits, totalCalls\)\}%/.test(aiPanelSrc))
+        /t\('缓存命中 \{n\}%', \{ n: cacheHitPct\(cacheHits, totalCalls\) \}\)/.test(aiPanelSrc))
   }
 
   // ===== 模型默认参数知识库（按模型类型/版本推断窗口与最大输出） =====
@@ -2695,11 +2705,19 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         prompt.includes('续接') &&
         /不要去查询.*任务表/.test(prompt) &&
         buildContinuePrompt('继续', '') === '继续')
+    const promptEn = buildContinuePrompt('continue', '帮我查下 users 表里重复的数据', 'en')
+    ok('续接英文化：英文界面下发给大模型的续接指令为英文（与英文 system prompt 一致）',
+      promptEn.includes('[Continuation]') &&
+        /Do NOT query.*task table/.test(promptEn) &&
+        !promptEn.includes('续接说明'))
     const storeSrc = readFileSync(path.join(process.cwd(), 'src/store.ts'), 'utf-8')
-    ok('续接：submitCommand 识别续接并把还原请求交给 Agent',
-      /isContinueCommand\(t\)/.test(storeSrc) &&
-        /buildContinuePrompt\(t, prevRequest!\)/.test(storeSrc) &&
-        /runAgentTask\(effectiveRequest/.test(storeSrc))
+    ok('续接：submitCommand 识别续接并把还原请求（含 locale）交给 Agent',
+      storeSrc.includes('isContinueCommand(t)') &&
+        storeSrc.includes('buildContinuePrompt(t, prevRequest!, get().locale)') &&
+        storeSrc.includes('runAgentTask(effectiveRequest'))
+    ok('队列：无文本仅附件的插入气泡也走 t() 翻译（无裸中文 fallback）',
+      !storeSrc.includes('`📎 ${task.attachments.length} 个附件`') &&
+        storeSrc.includes("tr('📎 {n} 个附件', { n: task.attachments.length })"))
   }
 
   // ===== 多表批量操作（勾选表 → 生成 SQL → 一次执行） =====
@@ -2727,7 +2745,7 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         /generateTableSql/.test(apiSrc) && /approveTableBatch/.test(apiSrc) &&
         /approveTableBatch/.test(storeSrc) &&
         /ai-batch-tables/.test(panelSrc) && /TABLE_BATCH_LABEL/.test(panelSrc) &&
-        /ai-batch-select-actions/.test(panelSrc) && />全选</.test(panelSrc) && />全不选</.test(panelSrc) &&
+        /ai-batch-select-actions/.test(panelSrc) && /t\('全选'\)/.test(panelSrc) && /t\('全不选'\)/.test(panelSrc) &&
         /ai-batch-select-actions/.test(readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf-8')))
     const sqlEditorSrc = readFileSync(path.join(process.cwd(), 'src/components/SqlEditor.tsx'), 'utf-8')
     const sqlCompSrc = readFileSync(path.join(process.cwd(), 'src/sqlCompletions.ts'), 'utf-8')
@@ -2804,11 +2822,171 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
       /className=\{'btn primary' \+ \(analyzingError \? ' is-queuable' : ''\)/.test(panelSrc) &&
         /if \(running \|\| analyzingError\) \{\s*enqueueAiTask\(t, attachments\)/.test(panelSrc) &&
         /<TaskQueue[\s\S]{0,200}onCancel=\{cancelQueuedAiTask\}/.test(panelSrc) &&
-        /title="取消任务"/.test(queueSrc) && /title="编辑任务/.test(queueSrc) && /title="插入对话/.test(queueSrc))
+        /title=\{t\('取消任务'\)\}/.test(queueSrc) && /title=\{t\('编辑任务/.test(queueSrc) && /title=\{t\('插入对话/.test(queueSrc))
     ok('队列：灰色按钮与队列列表样式',
       /\.btn\.primary\.is-queuable \{[\s\S]{0,200}background: #64748b/.test(cssSrc) &&
         /\.btn\.primary\.is-queuable:disabled \{[\s\S]{0,100}cursor: not-allowed/.test(cssSrc) &&
         /\.ai-task-queue \{/.test(cssSrc) && /\.ai-task-queue-item \{/.test(cssSrc))
+  }
+
+  // ===== 中英文切换 =====
+  console.log('— 中英文切换（界面 + AI 提示词 + IPC 错误） —')
+  {
+    const i18n = readFileSync(path.join(process.cwd(), 'src/i18n.ts'), 'utf-8')
+    const app = readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf-8')
+    const main = readFileSync(path.join(process.cwd(), 'src/main.tsx'), 'utf-8')
+    const localeSwitch = readFileSync(path.join(process.cwd(), 'src/components/LanguageSwitch.tsx'), 'utf-8')
+    const dialect = readFileSync(path.join(process.cwd(), 'electron/dialect.ts'), 'utf-8')
+    const agent = readFileSync(path.join(process.cwd(), 'electron/aiAgent.ts'), 'utf-8')
+    const ipc = readFileSync(path.join(process.cwd(), 'electron/ipc.ts'), 'utf-8')
+    const st = readFileSync(path.join(process.cwd(), 'src/store.ts'), 'utf-8')
+    ok('i18n：Locale 双语言 + 字典 + 占位符 translate',
+      /export type Locale = 'zh-CN' \| 'en'/.test(i18n) &&
+        /export const EN_DICT: Record<string, string>/.test(i18n) &&
+        /export function translate\(locale: Locale, zh: string, vars\?: Vars\)/.test(i18n) &&
+        /export function t\(zh: string, vars\?: Vars\)/.test(i18n))
+    ok('语言切换按钮 + App 双分支挂载 + 切换语言重挂载渲染树',
+      /export function LanguageSwitch\(\)/.test(localeSwitch) &&
+        /<LanguageSwitch \/>/.test(app) && app.split('<LanguageSwitch />').length >= 3 &&
+        /key=\{locale\}/.test(main))
+    ok('AI 提示词英文化：systemPromptFor(locale) + 英文方言提示词 + initHistory 透传',
+      /systemPromptFor\(type: DbType, locale: 'zh-CN' \| 'en' = 'zh-CN'\)/.test(dialect) &&
+        /if \(locale === 'en'\) return systemPromptEn\(type\)/.test(dialect) &&
+        /function systemPromptEn\(type: DbType\): string/.test(dialect) &&
+        /initHistory\(dbType: DbType = 'mysql', locale: 'zh-CN' \| 'en' = 'zh-CN'\)/.test(agent) &&
+        /locale: get\(\)\.locale/.test(st))
+    ok('IPC 错误英文化：主进程 locale 同步 + trIpc + 提示词随语言重建',
+      /ipcMain\.handle\('app:setLocale'/.test(ipc) &&
+        /function trIpc\(zh: string, en: string\): string/.test(ipc) &&
+        /initHistory\(dbType, locale\)/.test(ipc) &&
+        /api\.app\.setLocale\(l\)/.test(st) &&
+        /api\.app\.setLocale\(locale\)/.test(app))
+    ok('界面语言以请求 locale 为唯一权威源：重置判断与提示词同源，消除异步同步时序漏洞',
+      (() => {
+        const ipcSrc = readFileSync(path.join(process.cwd(), 'electron/ipc.ts'), 'utf-8')
+        return /const locale: 'zh-CN' \| 'en' = payload\.locale/.test(ipcSrc) &&
+          /if \(payload\.locale\) ipcLocale = locale/.test(ipcSrc) &&
+          /systemLanguageChanged\(conv\.history, dbType, locale\)/.test(ipcSrc) &&
+          // 所有 AI 续写调用都传本次解析出的 locale，不再依赖全局 ipcLocale；
+          // uiLocale 出现在 ai:approveWrite / ai:approveTableBatch / ai:explainError / ai:testModel 四处
+          (ipcSrc.match(/locale: ipcLocale/g) || []).length === 0 &&
+          (ipcSrc.match(/uiLocale\?: string/g) || []).length === 4
+      })())
+    ok('示例提示词即时翻译：模块级常量存中文原文，渲染时 t(raw) 而非加载时固化',
+      (() => {
+        const panel = readFileSync(path.join(process.cwd(), 'src/components/AiPanel.tsx'), 'utf-8')
+        const examples = panel.match(/const EXAMPLES_(?:SQL|REDIS|MONGO) = \[[\s\S]*?\]/g) || []
+        return examples.length === 3 &&
+          examples.every((block) => !/\bt\(/.test(block)) &&
+          /const label = t\(raw\)/.test(panel) &&
+          /onClick=\{\(\) => setText\(label\)\}/.test(panel)
+      })())
+    ok('发给大模型的工具定义随界面语言切换：英文版 explanation 要求用英文说明',
+      (() => {
+        const agent = readFileSync(path.join(process.cwd(), 'electron/aiAgent.ts'), 'utf-8')
+        return /const TOOLS_EN: ToolSpec\[\]/.test(agent) &&
+          /Explain the purpose and impact of this write operation in English/.test(agent) &&
+          /function toolsForLocale\(locale/.test(agent) &&
+          /toolsForLocale\(locale\)/.test(agent) &&
+          /const locale: Locale = params\.locale \?\? 'zh-CN'/.test(agent)
+      })())
+    ok('语言漂移检测可测：systemLanguageChanged 导出 + agentTest 覆盖',
+      (() => {
+        const agent = readFileSync(path.join(process.cwd(), 'electron/aiAgent.ts'), 'utf-8')
+        const agentTest = readFileSync(path.join(process.cwd(), 'electron/agentTest.ts'), 'utf-8')
+        return /export function systemLanguageChanged\(/.test(agent) &&
+          /current\.role !== 'system' \|\| current\.content !== expected\.content/.test(agent) &&
+          /testLanguageDriftReset/.test(agentTest) &&
+          /systemLanguageChanged\(\[\]/.test(agentTest)
+      })())
+    ok('错误分析跟随界面语言：explainError 接收 locale 并输出双语提示词',
+      (() => {
+        const ipc = readFileSync(path.join(process.cwd(), 'electron/ipc.ts'), 'utf-8')
+        const pre = readFileSync(path.join(process.cwd(), 'electron/preload.ts'), 'utf-8')
+        const st = readFileSync(path.join(process.cwd(), 'src/store.ts'), 'utf-8')
+        return /uiLocale\?: string/.test(ipc) &&
+          /const loc: 'zh-CN' \| 'en' = uiLocale === 'en' \? 'en' : 'zh-CN'/.test(ipc) &&
+          /Answer in English using this structure/.test(ipc) &&
+          /请按以下结构用中文回答/.test(ipc) &&
+          /explainError: \(connId: string, sql: string, error: string, llm: any, locale\?: string\)/.test(pre) &&
+          /api\.ai\.explainError\([\s\S]{0,220}?get\(\)\.locale/.test(st)
+      })())
+    ok('写操作/批量确认也传界面语言：执行结果回填与续写总结不漏中文',
+      (() => {
+        const ipc = readFileSync(path.join(process.cwd(), 'electron/ipc.ts'), 'utf-8')
+        const pre = readFileSync(path.join(process.cwd(), 'electron/preload.ts'), 'utf-8')
+        const api = readFileSync(path.join(process.cwd(), 'src/api.ts'), 'utf-8')
+        const st = readFileSync(path.join(process.cwd(), 'src/store.ts'), 'utf-8')
+        return /'ai:approveWrite', connId, sql, dbType, contextWindow, decisions, locale/.test(pre) &&
+          /'ai:approveTableBatch', connId, operation, tables, dbType, contextWindow, locale/.test(pre) &&
+          /approveTableBatch: \([\s\S]{0,220}?locale\?: string/.test(api) &&
+          /Write executed\. Affected rows/.test(ipc) &&
+          /Batch operation executed: /.test(ipc) &&
+          /The user cancelled this write operation\./.test(ipc) &&
+          (st.match(/get\(\)\.locale/g) || []).length >= 5
+      })())
+    ok('模型可见文案全部跟随界面语言：工具结果/阶段/错误自愈不漏中文',
+      (() => {
+        const agent = readFileSync(path.join(process.cwd(), 'electron/aiAgent.ts'), 'utf-8')
+        const diag = readFileSync(path.join(process.cwd(), 'electron/sqlDiagnose.ts'), 'utf-8')
+        const ipc = readFileSync(path.join(process.cwd(), 'electron/ipc.ts'), 'utf-8')
+        return /function commandNoun\(type: DbType, locale: Locale = 'zh-CN'\)/.test(agent) &&
+          /function phaseLabel\(phase: StepPhase, locale: Locale = 'zh-CN'\)/.test(agent) &&
+          /export const LLM_PHASE_LABEL_EN/.test(agent) &&
+          /function toolRunningInfo\(\s*call: ToolCall,\s*dbType: DbType = 'mysql',\s*locale: Locale = 'zh-CN'\s*\)/.test(agent) &&
+          /function formatRows\(columns: string\[\], rows: any\[\], locale: Locale = 'zh-CN'\)/.test(agent) &&
+          /function formatNameList\(items: string\[\], locale: Locale = 'zh-CN'\)/.test(agent) &&
+          /function capTextBlock\(text: string, max = MAX_RESULT_CHARS, locale: Locale = 'zh-CN'\)/.test(agent) &&
+          /function buildUserContent\(\s*request: string,\s*attachments: Attachment\[\] = \[\],\s*locale: Locale = 'zh-CN'\s*\)/.test(agent) &&
+          /dispatchTool\(call, db, emit, toolStepId, dbType, locale\)/.test(agent) &&
+          /diagnoseSql\(\{ sql, error: msg, realTables, schemas, locale \}\)/.test(agent) &&
+          /locale\?: 'zh-CN' \| 'en'/.test(diag) &&
+          /lines\.push\(i\.en \? '【Verified against the real database schema/.test(diag) &&
+          /diagnoseSql\(\{ sql, error, realTables, schemas, locale: loc \}\)/.test(ipc)
+      })())
+    ok('切换界面语言时重置 AI 对话上下文：语言漂移检测 + 清历史 + 清缓存 + 前端清展示态',
+      (() => {
+        const ipc = readFileSync(path.join(process.cwd(), 'electron/ipc.ts'), 'utf-8')
+        const st = readFileSync(path.join(process.cwd(), 'src/store.ts'), 'utf-8')
+        return /systemLanguageChanged/.test(ipc) &&
+          /conv = \{ history: initHistory\(dbType, locale\)/.test(ipc) &&
+          /sharedLlmCache\(\)\.clearNamespace\(connId\)/.test(ipc) &&
+          /deleteConversation\(connId\)/.test(ipc) &&
+          /aiAnswer: ''/.test(st) && /aiSteps: \[\]/.test(st)
+      })())
+    ok('AI 面板可见文案全部走 t()：执行过程/清空对话/批量 SQL/模型组无裸中文',
+      (() => {
+        const panel = readFileSync(path.join(process.cwd(), 'src/components/AiPanel.tsx'), 'utf-8')
+        const i18n = readFileSync(path.join(process.cwd(), 'src/i18n.ts'), 'utf-8')
+        const wrapped = [
+          "t('执行过程')",
+          "t('（{n} 步{extra}）'",
+          "t('清空对话')",
+          "t('立即执行')",
+          "t('删除？')",
+          "t('配置模型')",
+          "t('新建组')",
+          "t('停止')",
+          "t('生成 SQL（{n}）'",
+          "t('确认执行全部 {n} 条'",
+          "t('执行已确认的 {n} 条'",
+          "t('用户确认执行的 SQL（{n}）'"
+        ]
+        const dictKeys = [
+          "'执行过程': 'Execution'",
+          "'（{n} 步{extra}）': '({n} step(s){extra})'",
+          "'清空对话': 'Clear conversation'",
+          "'立即执行': 'Run now'",
+          "'删除？': 'Delete?'"
+        ]
+        // 旧实现里的裸中文渲染必须已消失
+        const rawGone = !/>执行过程/.test(panel) && !/>清空对话/.test(panel) &&
+          !/>立即执行/.test(panel) && !/>配置模型/.test(panel) &&
+          !/>新建组/.test(panel) && !/>停止/.test(panel)
+        return rawGone &&
+          wrapped.every((s) => panel.includes(s)) &&
+          dictKeys.every((s) => i18n.includes(s))
+      })())
   }
 
 console.log('')

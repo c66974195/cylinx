@@ -4,6 +4,7 @@ import { api } from '../api'
 import { ExportInsertModal, guessTableFromSql } from './ExportInsertModal'
 import { isSqlConn, normalizeDbType } from '../connType'
 import { formatDateTimeValue } from '../util'
+import { t } from '../i18n'
 
 function cellText(v: any): string {
   if (v === null || v === undefined) return 'NULL'
@@ -91,7 +92,7 @@ function EditableCell({
       ref={cellRef}
       tabIndex={editable ? 0 : undefined}
       className={`grid-cell${bad ? ' cell-error' : ''}${editable ? ' editable' : ''}`}
-      title={bad ? err?.message : (editable ? '点击编辑；切换到同行其它单元格不保存，离开本行时才保存' : undefined)}
+      title={bad ? err?.message : (editable ? t('点击编辑；切换到同行其它单元格不保存，离开本行时才保存') : undefined)}
       onClick={begin}
     >
       {cellText(row.values[column])}
@@ -285,9 +286,9 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
     return (
       <div className="result-wrap">
         {bannerErr ? (
-          <div className="result-error-banner">⚠ 错误：{bannerErr}{resultStale ? '（已保留上一结果）' : ''}</div>
+          <div className="result-error-banner">⚠ 错误：{bannerErr}{resultStale ? t('（已保留上一结果）') : ''}</div>
         ) : null}
-        <div className="result-empty">{running ? '数据查询中…' : bannerErr ? '执行失败，未产生新结果' : '等待执行命令'}</div>
+        <div className="result-empty">{running ? t('数据查询中…') : bannerErr ? t('执行失败，未产生新结果') : t('等待执行命令')}</div>
       </div>
     )
   }
@@ -299,7 +300,7 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
     // 结果区不再重复显示，仅保留「等待执行」占位
     return (
       <div className="result-wrap">
-        <div className="result-empty">{running ? '数据查询中…' : '等待执行命令'}</div>
+        <div className="result-empty">{running ? t('数据查询中…') : t('等待执行命令')}</div>
       </div>
     )
   }
@@ -361,7 +362,7 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
   const rowBase = paged ? (page - 1) * pageSize : 0
   const canPrev = !running && page > 1
   const canNext = !running && (totalPages < 0 ? rows.length >= pageSize : page < totalPages)
-  const totalText = total >= 0 ? `共 ${total.toLocaleString()} 条` : '共 ? 条'
+  const totalText = total >= 0 ? t('共 {n} 条', { n: total.toLocaleString() }) : t('共 ? 条')
 
   const selected = editable?.selected ?? []
   const allSelected = rows.length > 0 && selected.length === rows.length
@@ -373,7 +374,7 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
 
   const doDelete = () => {
     if (!selected.length) return
-    if (window.confirm(`确定删除选中的 ${selected.length} 行吗？此操作不可撤销。`)) {
+    if (window.confirm(t('确定删除选中的 {n} 行吗？此操作不可撤销。', { n: selected.length }))) {
       void deleteSelectedRows()
     }
   }
@@ -387,7 +388,7 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
       const data = rows.map((r) => r.values)
       const r = await api.app.exportExcel(columns, data)
       if (!r.ok) {
-        setExportErr(r.error ?? '导出失败')
+        setExportErr(r.error ?? t('导出失败'))
         return
       }
     } catch (e: any) {
@@ -431,44 +432,44 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
   return (
     <div className="result-wrap">
       {bannerErr ? (
-        <div className="result-error-banner">⚠ 错误：{bannerErr}{resultStale ? '（已保留上一结果）' : ''}</div>
+        <div className="result-error-banner">⚠ 错误：{bannerErr}{resultStale ? t('（已保留上一结果）') : ''}</div>
       ) : null}
       <div className="result-meta">
         {running ? (
-          <span className="result-refresh loading">刷新中…</span>
+          <span className="result-refresh loading">{t('刷新中…')}</span>
         ) : resultSql ? (
           <button
             className="btn ghost tiny result-refresh"
-            title="重新执行当前查询，刷新表格数据（删除数据后可点击同步）"
+            title={t('重新执行当前查询，刷新表格数据（删除数据后可点击同步）')}
             onMouseDown={keepFocus}
             onClick={() => void refreshResult()}
-          >↻ 刷新</button>
+          >{t('↻ 刷新')}</button>
         ) : null}
         <span className="muted small">
           {totalText}
         </span>
-        {resultStale ? <span className="result-stale-tag" title="当前展示的是失败前保留的上一结果">已失效</span> : null}
+        {resultStale ? <span className="result-stale-tag" title={t('当前展示的是失败前保留的上一结果')}>{t('已失效')}</span> : null}
         {gridEditable || sort || frozenLeft.length || frozenRight.length || (result.hasResult && rows.length > 0) ? (
           <span className="grid-edit-bar">
             {result.hasResult && rows.length > 0 ? (
-              <button className="pager-btn" onMouseDown={keepFocus} onClick={() => void copyResult()} title={paged && totalPages > 1 ? '复制当前页数据（含表头，可直接粘贴到 Excel）' : '复制当前结果集（含表头，可直接粘贴到 Excel）'}>
-                {copied ? '✓ 已复制' : paged && totalPages > 1 ? '⧉ 复制当前页' : '⧉ 复制'}
+              <button className="pager-btn" onMouseDown={keepFocus} onClick={() => void copyResult()} title={paged && totalPages > 1 ? t('复制当前页数据（含表头，可直接粘贴到 Excel）') : t('复制当前结果集（含表头，可直接粘贴到 Excel）')}>
+                {copied ? t('✓ 已复制') : paged && totalPages > 1 ? t('⧉ 复制当前页') : t('⧉ 复制')}
               </button>
             ) : null}
             {gridEditable && !editable?.saving ? (
-              <button className="pager-btn" onMouseDown={keepFocus} onClick={addEditableRow} title="在最后一行下方新增数据行">＋ 新增行</button>
+              <button className="pager-btn" onMouseDown={keepFocus} onClick={addEditableRow} title={t('在最后一行下方新增数据行')}>{t('＋ 新增行')}</button>
             ) : null}
             {sort ? (
-              <button className="sort-clear-btn" onMouseDown={keepFocus} onClick={() => void setSort(null)} title="取消当前列排序">⇅ 取消排序</button>
+              <button className="sort-clear-btn" onMouseDown={keepFocus} onClick={() => void setSort(null)} title={t('取消当前列排序')}>{t('⇅ 取消排序')}</button>
             ) : null}
             {frozenLeft.length || frozenRight.length ? (
-              <button className="sort-clear-btn" onMouseDown={keepFocus} onClick={doUnfreeze} title="取消所有冻结列">⊘ 取消冻结</button>
+              <button className="sort-clear-btn" onMouseDown={keepFocus} onClick={doUnfreeze} title={t('取消所有冻结列')}>{t('⊘ 取消冻结')}</button>
             ) : null}
             {gridEditable && !editable?.saving && selected.length > 0 ? (
-              <button className="pager-btn" onMouseDown={keepFocus} onClick={doDelete} title="删除勾选的行">✕ 删除（{selected.length}）</button>
+              <button className="pager-btn" onMouseDown={keepFocus} onClick={doDelete} title={t('删除勾选的行')}>✕ 删除（{selected.length}）</button>
             ) : null}
             {gridEditable && !editable?.saving && hasRowChanges ? (
-              <button className="pager-btn" onMouseDown={keepFocus} onClick={() => void discardEdits()} title="放弃所有新增、修改并重新查询当前页">↺ 放弃更改</button>
+              <button className="pager-btn" onMouseDown={keepFocus} onClick={() => void discardEdits()} title={t('放弃所有新增、修改并重新查询当前页')}>{t('↺ 放弃更改')}</button>
             ) : null}
           </span>
         ) : null}
@@ -479,7 +480,7 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
             <tr>
               {gridEditable ? (
                 <th className="row-check" style={{ ...pinnedStyle(0, true), width: CHECKBOX_W, minWidth: CHECKBOX_W, maxWidth: CHECKBOX_W }}>
-                  <input type="checkbox" checked={allSelected} onChange={() => toggleAllSelected()} title="选中本页所有行" />
+                  <input type="checkbox" checked={allSelected} onChange={() => toggleAllSelected()} title={t('选中本页所有行')} />
                 </th>
               ) : null}
               <th className="row-num" style={{ ...pinnedStyle(gridEditable ? CHECKBOX_W : 0, true), width: ROWNUM_W, minWidth: ROWNUM_W, maxWidth: ROWNUM_W }}>#</th>
@@ -492,7 +493,7 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
                   <th key={c} className={(sorted ? 'sorted ' : '') + (frozen ? 'frozen-col ' + frozenDir + ' ' : '')} style={{ ...colStyle(c), ...frozenStyle(c, true) }}>
                     <span className="col-head">
                       <span className="col-name">{c}</span>
-                      {sorted ? <span className="col-sort-indicator" title={sorted === 'asc' ? '升序' : '降序'}>{sorted === 'asc' ? '↑' : '↓'}</span> : null}
+                      {sorted ? <span className="col-sort-indicator" title={sorted === 'asc' ? t('升序') : t('降序')}>{sorted === 'asc' ? '↑' : '↓'}</span> : null}
                       {comment ? (
                         <span className="col-comment" title={comment}>
                           {formatColumnComment(comment, commentLimitForWidth(columnWidths[c]))}
@@ -501,16 +502,16 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
                       {!running ? (
                         <button
                           className={'col-sort-btn' + (menuCol === c ? ' open' : '')}
-                          title="排序与筛选"
-                          aria-label={`对列 ${c} 排序`}
+                          title={t('排序与筛选')}
+                          aria-label={t('对列 {c} 排序', { c })}
                           onClick={(e) => openSortMenu(c, e)}
                         >⋯</button>
                       ) : null}
                     </span>
                     <span
                       className="col-resizer"
-                      title="拖动调整列宽；双击恢复自动宽度"
-                      aria-label={`调整列 ${c} 的宽度`}
+                      title={t('拖动调整列宽；双击恢复自动宽度')}
+                      aria-label={t('调整列 {c} 的宽度', { c })}
                       onMouseDown={(e) => startResize(e, c)}
                     />
                   </th>
@@ -540,7 +541,7 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
                         type="checkbox"
                         checked={selected.includes(r.rid)}
                         onChange={() => toggleRowSelected(r.rid)}
-                        title="勾选以批量删除"
+                        title={t('勾选以批量删除')}
                       />
                     </td>
                   ) : null}
@@ -589,11 +590,11 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
           {paged ? (
             <>
                       {canPrev ? (
-                        <button className="pager-btn" title="上一页" onClick={() => goToPage(page - 1)}>‹</button>
+                        <button className="pager-btn" title={t('上一页')} onClick={() => goToPage(page - 1)}>‹</button>
                       ) : null}
                       <span className="pager-info">第 {page} / {totalPages >= 0 ? totalPages : '?'} 页</span>
                       {canNext ? (
-                        <button className="pager-btn" title="下一页" onClick={() => goToPage(page + 1)}>›</button>
+                        <button className="pager-btn" title={t('下一页')} onClick={() => goToPage(page + 1)}>›</button>
                       ) : null}
               <span className="pager-sep" />
               <label className="pager-jump">
@@ -605,7 +606,7 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
                   min={1}
                   max={totalPages >= 0 ? totalPages : undefined}
                   defaultValue={page}
-                  title="输入页码后按回车或移开焦点跳转"
+                  title={t('输入页码后按回车或移开焦点跳转')}
                   disabled={running}
                   onBlur={(e) => {
                     const n = Number(e.target.value)
@@ -629,12 +630,12 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
               </label>
             </>
           ) : null}
-          {running ? <span className="pager-loading">加载中…</span> : null}
+          {running ? <span className="pager-loading">{t('加载中…')}</span> : null}
           <span className="pager-export-area">
             {isSqlConn(activeConn) && result?.hasResult && selected.length > 0 ? (
               <button
                 className="pager-btn pager-export-btn"
-                title="把勾选的行导出为 INSERT 语句（可选择字段，默认全选）"
+                title={t('把勾选的行导出为 INSERT 语句（可选择字段，默认全选）')}
                 onMouseDown={keepFocus}
                 onClick={openInsertExport}
               >⇄ 转存 SQL（{selected.length}）</button>
@@ -642,9 +643,9 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
             {!exporting && rows.length ? (
               <button
                 className="pager-btn pager-export-btn"
-                title={paged ? '导出当前页数据为 Excel（.xlsx）' : '导出当前结果数据为 Excel（.xlsx）'}
+                title={paged ? t('导出当前页数据为 Excel（.xlsx）') : t('导出当前结果数据为 Excel（.xlsx）')}
                 onClick={() => void doExportExcel()}
-              >⬇ 导出 Excel</button>
+              >{t('⬇ 导出 Excel')}</button>
             ) : null}
             {exportErr ? <span className="pager-export-err" title={exportErr}>{exportErr}</span> : null}
           </span>
@@ -663,20 +664,20 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
         >
           <button className="col-sort-item" onClick={() => doSort('asc')}>
             <span className="sort-ico asc">≡<span className="sort-arrow">↑</span></span>
-            <span>升序排序</span>
+            <span>{t('升序排序')}</span>
           </button>
           <button className="col-sort-item" onClick={() => doSort('desc')}>
             <span className="sort-ico desc">≡<span className="sort-arrow">↓</span></span>
-            <span>降序排序</span>
+            <span>{t('降序排序')}</span>
           </button>
           <div className="col-sort-sep" />
           <button className="col-sort-item" onClick={doFreezeLeft}>
             <span className="sort-ico freeze">⇤</span>
-            <span>冻结当前列（含前面所有列）</span>
+            <span>{t('冻结当前列（含前面所有列）')}</span>
           </button>
           <button className="col-sort-item" onClick={doFreezeRight}>
             <span className="sort-ico freeze">⇥</span>
-            <span>冻结当前列（含后面所有列）</span>
+            <span>{t('冻结当前列（含后面所有列）')}</span>
           </button>
         </div>
       ) : null}

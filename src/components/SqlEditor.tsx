@@ -17,6 +17,7 @@ import { normalizeDbType, isSqlConn } from '../connType'
 import { formatSql } from '../../electron/sqlFormat'
 import { loadSqlSnippets, saveSqlSnippets, newSnippetId, type SqlSnippet } from '../sqlSnippets'
 import { createQualifiedSource, createCustomSource, sqlLangExtensions } from '../sqlCompletions'
+import { t } from '../i18n'
 
 /** 单个文件最大字节数：超过则拒绝，避免大文件把模型上下文撑爆（默认 10MB） */
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
@@ -33,7 +34,7 @@ function readAttachment(file: File): Promise<Attachment> {
     if (isImage) {
       const reader = new FileReader()
       reader.onload = () => resolve({ name: file.name, mime, size: file.size, kind: 'image', content: String(reader.result || '') })
-      reader.onerror = () => reject(reader.error || new Error('读取图片失败'))
+      reader.onerror = () => reject(reader.error || new Error(t('读取图片失败')))
       reader.readAsDataURL(file)
     } else {
       file
@@ -136,11 +137,11 @@ export function PromptInput({
   }
   const saveCurrentSnippet = () => {
     const sql = value.trim()
-    if (!sql) { setSnipErr('先输入要保存的 SQL'); return }
+    if (!sql) { setSnipErr(t('先输入要保存的 SQL')); return }
     const first = sql.split('\n')[0].slice(0, 30)
-    const name = window.prompt('片段名称', first)
+    const name = window.prompt(t('片段名称'), first)
     if (name == null) return
-    const next = [{ id: newSnippetId(), name: name.trim() || first || '未命名', sql }, ...snippets]
+    const next = [{ id: newSnippetId(), name: name.trim() || first || t('未命名'), sql }, ...snippets]
     setSnippets(next)
     saveSqlSnippets(next)
     setSnipErr(null)
@@ -260,7 +261,7 @@ export function PromptInput({
     const oversized = picked.filter((f) => f.size > MAX_ATTACHMENT_BYTES)
     const accepted = picked.filter((f) => f.size <= MAX_ATTACHMENT_BYTES)
     if (oversized.length > 0) {
-      setAttachError(`${oversized.length} 个文件超过 10MB 已跳过`)
+      setAttachError(t('{n} 个文件超过 10MB 已跳过', { n: oversized.length }))
     } else {
       setAttachError('')
     }
@@ -269,7 +270,7 @@ export function PromptInput({
       const loaded = await Promise.all(accepted.map(readAttachment))
       onAddAttachments(loaded)
     } catch (e: any) {
-      setAttachError('文件读取失败：' + (e?.message ?? String(e)))
+      setAttachError(t('文件读取失败：') + (e?.message ?? String(e)))
     }
   }
 
@@ -342,7 +343,7 @@ export function PromptInput({
               {!disabled && (
                 <button
                   className="attach-remove"
-                  title="移除该附件"
+                  title={t('移除该附件')}
                   onClick={() => onRemoveAttachment(i)}
                 >
                   ×
@@ -357,7 +358,7 @@ export function PromptInput({
         theme={theme === 'light' ? 'light' : 'dark'}
         extensions={extensions}
         value={value}
-        placeholder={placeholder || '输入 SQL 或自然语言…'}
+        placeholder={placeholder || t('输入 SQL 或自然语言…')}
         onChange={onChange}
         basicSetup={{ autocompletion: true, highlightActiveLine: true }}
         editable={!disabled}
@@ -368,22 +369,22 @@ export function PromptInput({
           <div className="snippet-overlay" onClick={() => setSnipOpen(false)} onContextMenu={(e) => { e.preventDefault(); setSnipOpen(false) }} />
           <div className="snippet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="snippet-head">
-              <span className="snippet-title">SQL 片段库</span>
-              <button className="snippet-save" onClick={saveCurrentSnippet} title="把当前输入框内容保存为新片段">保存当前输入</button>
-              <button className="snippet-close" onClick={() => setSnipOpen(false)} aria-label="关闭片段库">×</button>
+              <span className="snippet-title">{t('SQL 片段库')}</span>
+              <button className="snippet-save" onClick={saveCurrentSnippet} title={t('把当前输入框内容保存为新片段')}>{t('保存当前输入')}</button>
+              <button className="snippet-close" onClick={() => setSnipOpen(false)} aria-label={t('关闭片段库')}>×</button>
             </div>
             {snipErr ? <div className="snippet-err">{snipErr}</div> : null}
             {snippets.length === 0 ? (
-              <div className="snippet-empty">暂无片段；输入 SQL 后点「保存当前输入」</div>
+              <div className="snippet-empty">{t('暂无片段；输入 SQL 后点「保存当前输入」')}</div>
             ) : (
               <div className="snippet-list">
                 {snippets.map((s) => (
                   <div key={s.id} className="snippet-item">
-                    <button className="snippet-insert" title="插入到输入框" onClick={() => insertSnippet(s)}>
+                    <button className="snippet-insert" title={t('插入到输入框')} onClick={() => insertSnippet(s)}>
                       <span className="snippet-name">{s.name}</span>
                       <span className="snippet-sql">{s.sql}</span>
                     </button>
-                    <button className="snippet-del" title="删除片段" onClick={() => removeSnippet(s.id)}>×</button>
+                    <button className="snippet-del" title={t('删除片段')} onClick={() => removeSnippet(s.id)}>×</button>
                   </div>
                 ))}
               </div>
@@ -397,23 +398,23 @@ export function PromptInput({
             {!disabled && value.trim() ? (
               <button
                 className="prompt-tool-btn"
-                title="格式化 SQL：子句换行、关键字大写、逗号换行"
+                title={t('格式化 SQL：子句换行、关键字大写、逗号换行')}
                 onClick={doFormat}
-              >格式化</button>
+              >{t('格式化')}</button>
             ) : null}
             {!disabled ? (
               <button
                 className={'prompt-tool-btn' + (snipOpen ? ' active' : '')}
-                title="SQL 片段库：保存 / 插入常用查询"
+                title={t('SQL 片段库：保存 / 插入常用查询')}
                 onClick={() => setSnipOpen((v) => !v)}
-              >片段</button>
+              >{t('片段')}</button>
             ) : null}
           </>
         ) : null}
         {!disabled ? (
           <button
             className="prompt-attach-btn"
-            title="上传附件：图片或文件（也可拖拽/粘贴到输入框，单文件 ≤ 10MB）"
+            title={t('上传附件：图片或文件（也可拖拽/粘贴到输入框，单文件 ≤ 10MB）')}
             onClick={() => fileInputRef.current?.click()}
           >
             📎

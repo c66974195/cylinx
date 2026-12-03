@@ -28,8 +28,9 @@ This software is not signed and notarized with a paid Apple Developer ID certifi
 
 1. Download `Cylinx-0.1.0-win-x64-Setup.exe` (Windows 10/11, 64-bit; no .NET or database client installation required).
 2. Double-click to run; if you see the blue "Windows protected your PC" message, click **More info → Run anyway** (SmartScreen warns about unsigned executables — this is normal).
-3. In the setup wizard, choose an installation directory; the default is `%LOCALAPPDATA%\Programs\Cylinx`. **No administrator privileges are required**; we recommend enabling the desktop shortcut option.
-4. Launch from the desktop or Start menu.
+3. The installer first asks you to choose a language — **English** or **简体中文 (Simplified Chinese)**. Select your preferred language, then click **OK**; the rest of the setup wizard (including the installation progress) will be displayed in that language.
+4. In the setup wizard, choose an installation directory; the default is `%LOCALAPPDATA%\Programs\Cylinx`. **No administrator privileges are required**; we recommend enabling the desktop shortcut option.
+5. Launch from the desktop or Start menu.
 
 ### Portable Version (No Installation)
 

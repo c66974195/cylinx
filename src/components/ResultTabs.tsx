@@ -8,6 +8,7 @@ import { normalizeDbType, isSqlConn } from '../connType'
 import { sqlAutocompletionExtensions } from '../sqlCompletions'
 import { ResultGrid } from './ResultGrid'
 import { TabContextMenu } from './TabContextMenu'
+import { t } from '../i18n'
 
 /**
  * 数据展示区：查询结果标签栏 + 结果表格。
@@ -142,13 +143,13 @@ export function ResultTabs() {
                       onDoubleClick={(e) => e.stopPropagation()}
                     />
                   ) : (
-                    <span className="result-tab-title" title="双击重命名">{tab.title}</span>
+                    <span className="result-tab-title" title={t('双击重命名')}>{tab.title}</span>
                   )}
                   <button
                     type="button"
                     className="result-tab-close"
-                    title="关闭该结果标签"
-                    aria-label={`关闭结果标签 ${tab.title}`}
+                    title={t('关闭该结果标签')}
+                    aria-label={t('关闭结果标签 {name}', { name: tab.title })}
                     onClick={(e) => { e.stopPropagation(); closeTab(tab.id) }}
                     onContextMenu={(e) => e.stopPropagation()}
                   >×</button>
@@ -163,7 +164,7 @@ export function ResultTabs() {
         <TabContextMenu
           tabs={tabs}
           ctxTab={ctxTab}
-          title="标签操作"
+          title={t('标签操作')}
           onClose={closeTabMenu}
           onCloseTabs={closeTabs}
           extraItems={
@@ -186,7 +187,7 @@ export function ResultTabs() {
               editable={!activeTab?.running}
               theme={theme === 'light' ? 'light' : 'dark'}
               basicSetup={{ autocompletion: true, highlightActiveLine: true }}
-              placeholder="可编辑；修改后按 Enter 就地重跑"
+              placeholder={t('可编辑；修改后按 Enter 就地重跑')}
             />
           </div>
           <div className="result-sqlbar-actions">
@@ -194,8 +195,8 @@ export function ResultTabs() {
               <button
                 type="button"
                 className={'result-sqltoggle' + (expanded ? ' expanded' : '')}
-                title={expanded ? '合并（只显示两行）' : '展开（显示完整 SQL）'}
-                aria-label={expanded ? '合并 SQL' : '展开 SQL'}
+                title={expanded ? t('合并（只显示两行）') : t('展开（显示完整 SQL）')}
+                aria-label={expanded ? t('合并 SQL') : t('展开 SQL')}
                 onClick={() => setExpanded((v) => !v)}
               >
                 <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">

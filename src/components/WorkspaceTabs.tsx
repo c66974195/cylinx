@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useStore } from '../store'
 import { TabContextMenu } from './TabContextMenu'
+import { t } from '../i18n'
 
 /** 标签栏里的文件夹图标（参考截图：图标 + 文字 + 右侧关闭按钮） */
 function FolderIcon() {
@@ -56,7 +57,7 @@ export function WorkspaceTabs({ children }: { children: ReactNode }) {
               <div
                 key={tab.id}
                 className={`workspace-tab${active ? ' active' : ''}`}
-                title={running ? '任务执行中，暂不可切换标签' : '单击切换，双击重命名'}
+                title={running ? t('任务执行中，暂不可切换标签') : t('单击切换，双击重命名')}
                 onClick={() => { if (!active && !running && editingId !== tab.id) void selectTab(tab.id) }}
                 onDoubleClick={() => { setDraft(tab.title); setEditingId(tab.id) }}
                 onContextMenu={(e) => openTabMenu(e, tab.id)}
@@ -84,8 +85,8 @@ export function WorkspaceTabs({ children }: { children: ReactNode }) {
                   <button
                     type="button"
                     className="workspace-tab-close"
-                    title="删除标签"
-                    aria-label={`删除标签 ${tab.title}`}
+                    title={t('删除标签')}
+                    aria-label={t('删除标签 {name}', { name: tab.title })}
                     onClick={(e) => { e.stopPropagation(); void removeTab(tab.id) }}
                   >×</button>
                 ) : null}
@@ -97,8 +98,8 @@ export function WorkspaceTabs({ children }: { children: ReactNode }) {
           <button
             type="button"
             className="workspace-tab-add"
-            title="新增标签（新的空白工作区）"
-            aria-label="新增标签"
+            title={t('新增标签（新的空白工作区）')}
+            aria-label={t('新增标签')}
             onClick={() => void addTab()}
           >+</button>
         ) : null}
@@ -109,7 +110,7 @@ export function WorkspaceTabs({ children }: { children: ReactNode }) {
         <TabContextMenu
           tabs={tabs}
           ctxTab={ctxTab}
-          title="关闭标签"
+          title={t('关闭标签')}
           onClose={closeTabMenu}
           onCloseTabs={(ids) => { void closeTabs(ids) }}
         />

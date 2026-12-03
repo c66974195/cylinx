@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from './store'
+import { api } from './api'
 import { Sidebar } from './components/Sidebar'
 import { ResultTabs } from './components/ResultTabs'
 import { AiPanel } from './components/AiPanel'
@@ -7,6 +8,8 @@ import { ConnectionModal } from './components/ConnectionModal'
 import { ModelModal } from './components/ModelModal'
 import { Splitter } from './components/Splitter'
 import { ThemeSwitch } from './components/ThemeSwitch'
+import { LanguageSwitch } from './components/LanguageSwitch'
+import { t } from './i18n'
 import { PaneDock } from './components/PaneDock'
 import { WorkspaceTabs } from './components/WorkspaceTabs'
 
@@ -28,19 +31,19 @@ const BRAND_ICON_FALLBACK = './icons/icon.png'
 function WindowControls() {
   return (
     <div className="win-controls">
-      <button className="win-btn" type="button" title="最小化" aria-label="最小化"
+      <button className="win-btn" type="button" title={t('最小化')} aria-label={t('最小化')}
         onClick={() => window.api.win.minimize()}>
         <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
           <path d="M1.5 6h9" />
         </svg>
       </button>
-      <button className="win-btn" type="button" title="最大化 / 还原" aria-label="最大化或还原"
+      <button className="win-btn" type="button" title={t('最大化 / 还原')} aria-label={t('最大化或还原')}
         onClick={() => window.api.win.toggleMaximize()}>
         <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
           <rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1" />
         </svg>
       </button>
-      <button className="win-btn win-btn-close" type="button" title="关闭" aria-label="关闭"
+      <button className="win-btn win-btn-close" type="button" title={t('关闭')} aria-label={t('关闭')}
         onClick={() => window.api.win.close()}>
         <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
           <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
@@ -68,6 +71,7 @@ export default function App() {
   const loadModels = useStore((s) => s.loadModels)
   const autoImportChannels = useStore((s) => s.autoImportChannels)
   const theme = useStore((s) => s.theme)
+  const locale = useStore((s) => s.locale)
   const aiInputRef = useRef<HTMLTextAreaElement>(null)
   // preload 注入平台标识；macOS 由系统标题栏提供红黄绿按钮，不渲染自定义按钮
   const isWindows = window.api?.app?.platform === 'win32'
@@ -89,6 +93,13 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
   }, [theme])
+
+  // 首次挂载即应用持久化的界面语言
+  useEffect(() => {
+    document.documentElement.lang = locale === 'en' ? 'en' : 'zh-CN'
+    // 同步主进程：IPC 错误文案语言跟随界面
+    void api.app.setLocale(locale)
+  }, [locale])
 
   // 结果区最小宽度约束：窗口很窄时避免被挤没
   // 接收 Splitter 松手时的最终尺寸，避免读到 React 批处理中的旧 layout 闭包
@@ -125,12 +136,14 @@ export default function App() {
             </div>
             <div className="header-right">
               <ThemeSwitch />
+              <LanguageSwitch />
               <WindowControls />
             </div>
           </>
         ) : (
           <div className="header-right">
             <ThemeSwitch />
+            <LanguageSwitch />
             <div className="brand brand-right">
               <span className="brand-name">Cylinx</span>
               <img

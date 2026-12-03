@@ -1,4 +1,5 @@
 import { useStore } from '../store'
+import { t } from '../i18n'
 import type { ThemeMode } from '../types'
 
 /** 太阳图标（亮色段） */
@@ -31,26 +32,26 @@ export function ThemeSwitch() {
   const pick = (t: ThemeMode) => () => setTheme(t)
 
   return (
-    <div className="theme-switch" role="group" aria-label="界面主题">
+    <div className="theme-switch" role="group" aria-label={t('界面主题')}>
       <button
         type="button"
         className={'theme-seg' + (theme === 'light' ? ' active' : '')}
         aria-pressed={theme === 'light'}
-        title="切换到亮色主题"
+        title={t('切换到亮色主题')}
         onClick={pick('light')}
       >
         <SunIcon />
-        <span>亮色</span>
+        <span>{t('亮色')}</span>
       </button>
       <button
         type="button"
         className={'theme-seg' + (theme === 'dark' ? ' active' : '')}
         aria-pressed={theme === 'dark'}
-        title="切换到暗色主题"
+        title={t('切换到暗色主题')}
         onClick={pick('dark')}
       >
         <MoonIcon />
-        <span>暗色</span>
+        <span>{t('暗色')}</span>
       </button>
     </div>
   )

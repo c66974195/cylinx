@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import type { ModelConfig } from '../types'
 import { DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_OUTPUT } from '../types'
 import { inferModelDefaults } from '../../electron/modelDefaults'
+import { t } from '../i18n'
 
 function genId(): string {
   return 'm_' + Math.random().toString(36).slice(2, 9)
@@ -19,6 +20,7 @@ export function ModelModal() {
   const activeModelId = useStore((s) => s.activeModelId)
   const editingModelId = useStore((s) => s.editingModelId)
   const modelGroups = useStore((s) => s.modelGroups)
+  const locale = useStore((s) => s.locale)
   const saveModels = useStore((s) => s.saveModels)
 
   const [name, setName] = useState('')
@@ -100,37 +102,37 @@ export function ModelModal() {
   const test = async () => {
     setTestMsg(null)
     setBusy(true)
-    const res = await window.api.ai.testModel({ apiKey, baseURL, model })
+    const res = await window.api.ai.testModel({ apiKey, baseURL, model }, locale)
     setBusy(false)
     setTestMsg(
       res.ok
-        ? { ok: true, text: res.data?.message || '连接成功' }
-        : { ok: false, text: res.error || '连接失败' }
+        ? { ok: true, text: res.data?.message || t('连接成功') }
+        : { ok: false, text: res.error || t('连接失败') }
     )
   }
 
   const save = async () => {
     // 除 API Key 外，其余字段必填
     if (!name.trim()) {
-      setFormErr('请填写名称')
+      setFormErr(t('请填写名称'))
       return
     }
     if (!baseURL.trim()) {
-      setFormErr('请填写 Base URL')
+      setFormErr(t('请填写 Base URL'))
       return
     }
     if (!model.trim()) {
-      setFormErr('请填写模型名')
+      setFormErr(t('请填写模型名'))
       return
     }
     const windowNum = Number(contextWindow)
     if (!Number.isFinite(windowNum) || windowNum <= 0) {
-      setFormErr('上下文窗口需为正整数（token 数）')
+      setFormErr(t('上下文窗口需为正整数（token 数）'))
       return
     }
     const outputNum = Number(maxOutput)
     if (!Number.isFinite(outputNum) || outputNum <= 0) {
-      setFormErr('最大输出需为正整数（token 数）')
+      setFormErr(t('最大输出需为正整数（token 数）'))
       return
     }
     setFormErr('')
@@ -156,11 +158,11 @@ export function ModelModal() {
   return (
     <div className="modal-mask" onClick={reset}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-title">{isEdit ? '编辑模型' : '添加模型'}（OpenAI 兼容接口）</div>
+        <div className="modal-title">{isEdit ? t('编辑模型') : t('添加模型')}（OpenAI 兼容接口）</div>
 
         <div className="model-form">
-          <label>名称</label>
-          <input value={name} placeholder="如 GPT / DeepSeek" onChange={(e) => setName(e.target.value)} />
+          <label>{t('名称')}</label>
+          <input value={name} placeholder={t('如 GPT / DeepSeek')} onChange={(e) => setName(e.target.value)} />
 
           <label>API Key</label>
           <input
@@ -180,7 +182,7 @@ export function ModelModal() {
             }}
           />
 
-          <label>模型名</label>
+          <label>{t('模型名')}</label>
           <input
             value={model}
             onChange={(e) => {
@@ -192,7 +194,7 @@ export function ModelModal() {
 
           <label>
             上下文窗口（token）
-            {autoFilled && <span className="model-auto-tag">自动</span>}
+            {autoFilled && <span className="model-auto-tag">{t('自动')}</span>}
           </label>
           <input
             type="number"
@@ -206,7 +208,7 @@ export function ModelModal() {
             }}
           />
 
-          <label>最大输出 token 数</label>
+          <label>{t('最大输出 token 数')}</label>
           <input
             type="number"
             min={1}
@@ -215,14 +217,14 @@ export function ModelModal() {
             placeholder="16384"
             onChange={(e) => setMaxOutput(e.target.value)}
           />
-          <label>所属组</label>
+          <label>{t('所属组')}</label>
           <select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-            <option value="">未分组</option>
+            <option value="">{t('未分组')}</option>
             {[...modelGroups].sort((a, b) => a.order - b.order).map((g) => (
               <option key={g.id} value={g.id}>{g.name}</option>
             ))}
           </select>
-          <div className="model-field-hint">修改模型名或 Base URL 会自动填入推荐值，可手动覆盖</div>
+          <div className="model-field-hint">{t('修改模型名或 Base URL 会自动填入推荐值，可手动覆盖')}</div>
 
           {testMsg && (
             <div className={'model-test ' + (testMsg.ok ? 'ok' : 'err')}>{testMsg.text}</div>
@@ -241,7 +243,7 @@ export function ModelModal() {
               className={'btn ghost ' + (confirmDel ? 'danger' : '') + (confirmDel ? ' primary' : '')}
               onClick={remove}
             >
-              {confirmDel ? '确认删除' : '删除'}
+              {confirmDel ? t('确认删除') : t('删除')}
             </button>
           ) : null}
           {!busy ? (

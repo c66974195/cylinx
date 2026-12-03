@@ -6,6 +6,7 @@ import {
   runAgent,
   continueConversation,
   initHistory,
+  systemLanguageChanged,
   buildUserContent,
   type DbAdapter,
   type LLMClient,
@@ -608,6 +609,59 @@ async function testTableAction() {
   assert(res.pendingAction?.toolCallId === 'tb-1', '挂起的 toolCallId 正确')
 }
 
+/** 英文界面：system 提示与工具定义都必须英文，且 runAgent 按 locale 透传给模型 */
+async function testEnglishLocale() {
+  const zhSystem = initHistory('mysql', 'zh-CN')[0].content as string
+  const enSystem = initHistory('mysql', 'en')[0].content as string
+  assert(zhSystem.includes('工作流程与规则') && zhSystem.includes('中文'), '中文 system 提示为中文')
+  assert(enSystem.includes('Workflow and rules') && enSystem.includes('in English'), '英文 system 提示为英文')
+  assert(!enSystem.includes('工作流程'), '英文 system 提示不含中文流程规则')
+
+  // 捕获实际发给模型的 system 消息与工具定义
+  let capturedSystem = ''
+  let capturedTools: any[] = []
+  const llm = capturingLLM([{ content: 'Done. The table is empty.', tool_calls: [] }], (msgs) => {
+    capturedSystem = msgs.find((m) => m.role === 'system')?.content as string || ''
+  })
+  await runAgent({
+    db: mockDb,
+    llm: { ...llmOpts, model: 'en-locale-' + Date.now() },
+    request: 'Truncate the users table',
+    history: initHistory('mysql', 'en'),
+    locale: 'en',
+    llmClient: async (opts, messages, tools, callOpts) => {
+      capturedTools = tools || []
+      return llm(opts, messages, tools, callOpts)
+    }
+  })
+  assert(capturedSystem.includes('in English'), '英文 locale 发给模型的 system 为英文')
+  const toolsText = JSON.stringify(capturedTools)
+  assert(
+    toolsText.includes('Explain the purpose and impact of this write operation in English') &&
+      toolsText.includes('List the names of all tables') &&
+      !toolsText.includes('用中文说明'),
+    '英文 locale 工具定义描述为英文（顶层与参数说明）'
+  )
+}
+
+async function testLanguageDriftReset() {
+  const zh = initHistory('mysql', 'zh-CN')
+  const en = initHistory('mysql', 'en')
+  // 未漂移：历史与当前界面语言一致
+  assert(!systemLanguageChanged(en, 'mysql', 'en'), '同语言历史不判定为漂移')
+  // 漂移：历史 system 是中文，当前界面是英文
+  assert(systemLanguageChanged(zh, 'mysql', 'en'), '中文历史 + 英文界面判定为漂移')
+  assert(systemLanguageChanged(en, 'mysql', 'zh-CN'), '英文历史 + 中文界面判定为漂移')
+  // 边界：空历史、首条非 system 也必须判定为漂移（调用方需重建）
+  assert(systemLanguageChanged([], 'mysql', 'en'), '空历史判定为漂移')
+  assert(
+    systemLanguageChanged([{ role: 'user', content: 'hi' }], 'mysql', 'en'),
+    '首条非 system 判定为漂移'
+  )
+  // 重建历史后恢复一致
+  assert(!systemLanguageChanged(initHistory('mysql', 'en'), 'mysql', 'en'), '重建后不再漂移')
+}
+
 async function main() {
   console.log('— 测试：提示词附件多模态构造 —')
   testAttachments()
@@ -631,6 +685,10 @@ async function main() {
   await testContinueProposesWrite()
   console.log('\n— 测试：多表批量操作表清单 —')
   await testTableAction()
+  console.log('\n— 测试：英文界面 system 提示与工具定义英文化 —')
+  await testEnglishLocale()
+  console.log('\n— 测试：语言漂移检测（切换语言需重建上下文）—')
+  testLanguageDriftReset()
   console.log('\n— 测试：SQL 执行失败自愈重试 —')
   await testSqlErrorSelfHeal()
   console.log('\n— 测试：上下文治理（工具结果限长）—')

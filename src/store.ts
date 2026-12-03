@@ -3,7 +3,8 @@ import { api } from './api'
 import { hasAiKey, isContinueCommand, buildContinuePrompt } from './util'
 import { extractSuggestedSql } from './sqlExtract'
 import { normalizeDbType, isSqlConn, looksLikeDirectCommand } from './connType'
-import { newRunId, mergeStep, lastRunId, TASK_DONE_TEXT } from './agentSteps'
+import { newRunId, mergeStep, lastRunId, taskDoneText } from './agentSteps'
+import { type Locale, loadLocale, applyLocale, setCurrentLocale, translate, t as tr } from './i18n'
 import {
   isSingleTableQuery, extractSingleTable, matchColumns, coerceValue,
   buildUpdatePlan, buildInsertSql, buildDeleteSql, errorColumn,
@@ -323,7 +324,7 @@ function initWorkspace(set: StoreSet, get: () => State) {
   } else {
     const id = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
     set({
-      workspaceTabs: [{ id, title: '会话 1' }],
+      workspaceTabs: [{ id, title: tr('会话 {n}', { n: 1 }) }],
       activeWorkspaceTabId: id,
       workspaceSnapshots: { [id]: snapshotWorkspace(s) }
     })
@@ -479,6 +480,8 @@ interface State {
   credits: Record<string, { total: number; expiringSoon: number; nickname?: string; loading?: boolean; error?: string }>
   /** 界面主题：dark/light，切换即时生效并持久化 */
   theme: ThemeMode
+  /** 界面语言：zh-CN/en，切换即时生效并持久化 */
+  locale: Locale
   // 工作区标签（右侧 AI + 结果面板）
   workspaceTabs: WorkspaceTab[]
   activeWorkspaceTabId: string
@@ -638,6 +641,10 @@ interface State {
   loadCredits: (accountId: string) => Promise<void>
   /** 切换界面主题：即时写入 data-theme 并持久化 */
   setTheme: (t: ThemeMode) => void
+  /** 切换界面语言：即时写入 document.lang 并持久化；当前任务结束后生效 */
+  setLocale: (l: Locale) => void
+  /** 翻译当前界面语言的文案 */
+  t: (zh: string, vars?: Record<string, string | number | boolean | null | undefined>) => string
   /** 新增工作区标签（新标签拥有独立的空白 AI 对话与结果区） */
   addWorkspaceTab: () => Promise<void>
   /** 删除工作区标签；删掉最后一个时改为清空该标签，右侧始终保留一个工作区 */
@@ -848,6 +855,7 @@ export const useStore = create<State>((set, get) => ({
   credits: {},
   editingModelId: null,
   theme: loadTheme(),
+  locale: (() => { const l = loadLocale(); setCurrentLocale(l); return l })(),
   workspaceTabs: [],
   activeWorkspaceTabId: '',
   workspaceSnapshots: {},
@@ -1103,9 +1111,9 @@ export const useStore = create<State>((set, get) => ({
   /** 重命名表 */
   async renameTable(table, newName) {
     const conn = get().activeConn
-    if (!conn) return { ok: false, error: '未连接数据库' }
-    if (!newName.trim()) return { ok: false, error: '表名不能为空' }
-    if (newName.trim() === table) return { ok: false, error: '新表名与当前相同，无需修改' }
+    if (!conn) return { ok: false, error: tr('未连接数据库') }
+    if (!newName.trim()) return { ok: false, error: tr('表名不能为空') }
+    if (newName.trim() === table) return { ok: false, error: tr('新表名与当前相同，无需修改') }
     const res = await api.db.renameTable(conn.id, table, newName.trim())
     if (!res.ok) return { ok: false, error: res.error }
     // 若重命名的正是当前选中的表，同步刷新选中态与结构
@@ -1117,7 +1125,7 @@ export const useStore = create<State>((set, get) => ({
   /** 应用表结构变更 */
   async applyTableSchema(table, before, after) {
     const conn = get().activeConn
-    if (!conn) return { ok: false, error: '未连接数据库' }
+    if (!conn) return { ok: false, error: tr('未连接数据库') }
     const res = await api.db.applyTableSchema(conn.id, table, before, after)
     if (!res.ok) return { ok: false, error: res.error }
     await get().refreshTables()
@@ -1127,7 +1135,7 @@ export const useStore = create<State>((set, get) => ({
   /** 转存 SQL：structure=仅结构；structure-data=结构+数据；data=仅数据 */
   async exportTableSql(table, mode = 'structure') {
     const conn = get().activeConn
-    if (!conn) return { ok: false, error: '未连接数据库' }
+    if (!conn) return { ok: false, error: tr('未连接数据库') }
     const res = await api.db.exportTableSql(conn.id, table, mode)
     if (!res.ok) return { ok: false, error: res.error }
     return { ok: true, sql: res.data?.sql ?? '', rowCount: res.data?.rowCount ?? 0 }
@@ -1136,7 +1144,7 @@ export const useStore = create<State>((set, get) => ({
   /** 转存 SQL 预览：只取前 N 行，避免大表一次性生成卡住界面 */
   async previewTableExport(table, mode = 'structure') {
     const conn = get().activeConn
-    if (!conn) return { ok: false, error: '未连接数据库' }
+    if (!conn) return { ok: false, error: tr('未连接数据库') }
     const res = await api.db.previewTableExport(conn.id, table, mode)
     if (!res.ok) return { ok: false, error: res.error }
     return {
@@ -1151,7 +1159,7 @@ export const useStore = create<State>((set, get) => ({
   /** 保存完整转存 SQL：主进程弹「另存为」后分批查询并流式写文件 */
   async saveTableSqlFile(table, mode = 'structure', defaultFilename) {
     const conn = get().activeConn
-    if (!conn) return { ok: false, error: '未连接数据库' }
+    if (!conn) return { ok: false, error: tr('未连接数据库') }
     const res = await api.db.saveTableSqlFile(conn.id, table, mode, defaultFilename)
     if (!res.ok) return { ok: false, error: res.error }
     return {
@@ -1170,7 +1178,7 @@ export const useStore = create<State>((set, get) => ({
   async submitCommand(text, attachments = []) {
     const conn = get().activeConn
     if (!conn) {
-      set({ aiError: '请先连接数据库' })
+      set({ aiError: tr('请先连接数据库') })
       return
     }
     const t = text.trim()
@@ -1190,13 +1198,13 @@ export const useStore = create<State>((set, get) => ({
     const isContinue = !sqlLike && isContinueCommand(t) &&
       !!prevRequest && !isContinueCommand(prevRequest)
     // 实际发给模型的请求：续接时用还原后的真实任务；否则用原文
-    const effectiveRequest = isContinue ? buildContinuePrompt(t, prevRequest!) : t
+    const effectiveRequest = isContinue ? buildContinuePrompt(t, prevRequest!, get().locale) : t
     // 每个任务生成唯一标识：user 气泡与该任务后续所有状态步骤共享，
     // 避免主进程按轮次生成的同名 id（llm-0 等）在跨任务时被就地更新覆盖。
     const runId = newRunId()
     // 用户气泡展示附件数量（正文可能为空，仅有附件）
     const bubbleText = attachments.length > 0
-      ? (t ? `${t}\n📎 ${attachments.length} 个附件` : `📎 ${attachments.length} 个附件`)
+      ? (t ? `${t}\n${tr('📎 {n} 个附件', { n: attachments.length })}` : tr('📎 {n} 个附件', { n: attachments.length }))
       : t
     set((s) => ({
       aiSteps: [...s.aiSteps, { type: 'user', text: bubbleText, runId }],
@@ -1227,7 +1235,7 @@ export const useStore = create<State>((set, get) => ({
       }
     } else {
       if (!hasAiKey(get().aiConfig, get().models)) {
-        set({ aiError: '请先在「配置模型」中添加并选择一个可用的大模型' })
+        set({ aiError: tr('请先在「配置模型」中添加并选择一个可用的大模型') })
         set({ showModelModal: true })
         return
       }
@@ -1263,7 +1271,7 @@ export const useStore = create<State>((set, get) => ({
     const task = get().aiTaskQueue.find((t) => t.id === id)
     if (!task) return
     const bubbleText = task.attachments.length > 0
-      ? (task.text ? `${task.text}\n📎 ${task.attachments.length} 个附件` : `📎 ${task.attachments.length} 个附件`)
+      ? (task.text ? `${task.text}\n${tr('📎 {n} 个附件', { n: task.attachments.length })}` : tr('📎 {n} 个附件', { n: task.attachments.length }))
       : task.text
     set((s) => ({
       aiSteps: [...s.aiSteps, { type: 'user', text: bubbleText, runId: task.id }],
@@ -1288,7 +1296,7 @@ export const useStore = create<State>((set, get) => ({
   async executeSql(sql, runId = newRunId(), opts: { tabId?: string } = {}) {
     const conn = get().activeConn
     if (!conn) {
-      set({ aiError: '请先连接数据库' })
+      set({ aiError: tr('请先连接数据库') })
       return null
     }
     const t = sql.trim()
@@ -1304,7 +1312,7 @@ export const useStore = create<State>((set, get) => ({
       const v = validateSqlScript(t, { hashComments })
       if (!v.ok) {
         set({ aiError: v.error, aiSuccess: false, aiFinishedAt: Date.now() })
-        push({ type: 'warn', text: 'SQL 校验未通过：' + v.error })
+        push({ type: 'warn', text: tr('SQL 校验未通过：') + v.error })
         // 就地重跑：不新建标签，保留该标签旧结果并叠加错误
         if (opts.tabId) {
           const old = get().resultTabs.find((x) => x.id === opts.tabId)
@@ -1374,12 +1382,12 @@ export const useStore = create<State>((set, get) => ({
       }
       const scope = d.paged
         ? d.total >= 0
-          ? `，共 ${d.total} 条 / ${Math.max(1, d.totalPages)} 页（本页 ${d.rows.length} 条）`
-          : `（本页 ${d.rows.length} 条）`
+          ? tr('，共 {total} 条 / {pages} 页（本页 {rows} 条）', { total: d.total, pages: Math.max(1, d.totalPages), rows: d.rows.length })
+          : tr('（本页 {rows} 条）', { rows: d.rows.length })
         : ''
       const summary = d.hasResult
-        ? `执行成功，返回 ${d.rows.length} 行${scope} · ${d.durationMs}ms`
-        : `执行成功，影响行数：${d.affectedRows ?? 0} · ${d.durationMs}ms`
+        ? `${tr('执行成功，返回 {rows} 行{scope} · {ms}ms', { rows: d.rows.length, scope, ms: d.durationMs })}`
+        : `${tr('执行成功，影响行数：{n} · {ms}ms', { n: d.affectedRows ?? 0, ms: d.durationMs })}`
       push({ type: 'result', text: summary })
     } catch (e: any) {
       if (executionStopped) return tabId
@@ -1401,14 +1409,21 @@ export const useStore = create<State>((set, get) => ({
       }
       // 失败也记录完成时间，供结果工具条展示
       set({ aiError: errMsg, aiFinishedAt: Date.now(), aiSuccess: false })
-      push({ type: 'warn', text: 'SQL 执行失败：' + errMsg })
+      push({ type: 'warn', text: tr('SQL 执行失败：') + errMsg })
       // 出错时才调用大模型分析（仅分析错误，不分析正常过程/结果）
       if (hasAiKey(get().aiConfig, get().models)) {
         // AI 错误分析期间置位：执行按钮显示「执行中」，避免用户重复发起任务
         set({ aiAnalyzingError: true })
-        push({ type: 'info', text: '正在调用 AI 分析错误原因…' })
+        push({ type: 'info', text: tr('正在调用 AI 分析错误原因…') })
         try {
-          const a = await api.ai.explainError(conn.id, t, errMsg, get().aiConfig, normalizeDbType(conn.type))
+          const a = await api.ai.explainError(
+            conn.id,
+            t,
+            errMsg,
+            get().aiConfig,
+            normalizeDbType(conn.type),
+            get().locale
+          )
           if (executionStopped) return tabId
           if (a.ok && a.data) {
             const extracted = extractSuggestedSql(a.data, t)
@@ -1423,19 +1438,19 @@ export const useStore = create<State>((set, get) => ({
           }
         } catch (e2: any) {
           if (executionStopped) return tabId
-          push({ type: 'warn', text: 'AI 分析失败：' + (e2?.message ?? String(e2)) })
+          push({ type: 'warn', text: tr('AI 分析失败：') + (e2?.message ?? String(e2)) })
         } finally {
           set({ aiAnalyzingError: false })
         }
       } else {
-        push({ type: 'info', text: '（未配置大模型，无法自动分析；可在「配置模型」中添加）' })
+        push({ type: 'info', text: tr('（未配置大模型，无法自动分析；可在「配置模型」中添加）') })
       }
     } finally {
       set({ aiAnalyzingError: false })
       get().patchResultTab(tabId, { running: false })
       if (executionStopped && !stoppedNotified.has(t)) {
         stoppedNotified.add(t)
-        push({ type: 'warn', text: '查询已被手动停止' })
+        push({ type: 'warn', text: tr('查询已被手动停止') })
       }
       set({ chatScrollLocked: false })
       await get().persistAi()
@@ -1461,10 +1476,10 @@ export const useStore = create<State>((set, get) => ({
       // 若恢复的历史标签已占用该序号则顺延，保证不重名
       const used = new Set(s.resultTabs.map((t) => t.title))
       let n = s.resultTabSeq + 1
-      let title = `查询 ${n}`
+      let title = tr('查询 {n}', { n })
       while (used.has(title)) {
         n += 1
-        title = `查询 ${n}`
+        title = tr('查询 {n}', { n })
       }
       return {
         resultTabs: [...s.resultTabs, emptyResultTab(id, title, sql)],
@@ -1741,7 +1756,7 @@ export const useStore = create<State>((set, get) => ({
         editable: {
           table: '', schema: null, matched: matchColumns(result.columns, null),
           rows, selected: [], focus: null, activeRow: null, errors: {}, saving: false,
-          unsupported: '当前查询不是单表查询（含 JOIN / 子查询 / 聚合 / 多语句），不支持行编辑'
+          unsupported: tr('当前查询不是单表查询（含 JOIN / 子查询 / 聚合 / 多语句），不支持行编辑')
         }
       })
       return
@@ -1776,7 +1791,7 @@ export const useStore = create<State>((set, get) => ({
         saving: false,
         unsupported: schema
           ? null
-          : '无法读取表结构（可能是视图或权限不足），行编辑暂不可用'
+          : tr('无法读取表结构（可能是视图或权限不足），行编辑暂不可用')
       }
     })
   },
@@ -1876,7 +1891,7 @@ export const useStore = create<State>((set, get) => ({
         }
         const { sql: insertSql, missing } = buildInsertSql(dbType, e.table, e.schema, matched, values)
         if (!insertSql) {
-          fail(missing.length ? `缺少必填字段：${missing.join('、')}` : '没有可保存的数据')
+          fail(missing.length ? tr('缺少必填字段：{fields}', { fields: missing.join('、') }) : tr('没有可保存的数据'))
           return
         }
         const res = await api.db.query(conn.id, insertSql, false)
@@ -1978,7 +1993,7 @@ export const useStore = create<State>((set, get) => ({
     for (const row of targets) {
       if (row.isNew) continue // 未保存的新行直接丢弃
       const sql = buildDeleteSql(dbType, e.table, e.schema, e.matched, row.original ?? row.values)
-      if (!sql) { failed = { rid: row.rid, message: '缺少可用于定位该行的主键/唯一键，无法安全删除' }; break }
+      if (!sql) { failed = { rid: row.rid, message: tr('缺少可用于定位该行的主键/唯一键，无法安全删除') }; break }
       try {
         const res = await api.db.query(conn.id, sql, false)
         if (!res.ok) throw new Error(res.error)
@@ -2063,6 +2078,7 @@ export const useStore = create<State>((set, get) => ({
         request,
         llm: get().aiConfig,
         dbType: normalizeDbType(conn.type),
+        locale: get().locale,
         attachments: attachments.length ? attachments : undefined,
         runId,
         contextWindow: contextWindowOf(get()),
@@ -2101,7 +2117,9 @@ export const useStore = create<State>((set, get) => ({
       if (executionStopped) return
       // 失败也记录完成时间，供结果工具条展示
       const errMsg = e?.message ?? String(e)
-      set({ aiError: errMsg, aiFinishedAt: Date.now(), aiSuccess: false })
+      // 主进程抛出的固定中文错误在此翻译，避免英文界面下漏出中文
+      const shownErr = errMsg === 'AI 任务已被手动停止' ? tr('AI 任务已被手动停止') : errMsg
+      set({ aiError: shownErr, aiFinishedAt: Date.now(), aiSuccess: false })
       // 结果区保留上一结果并叠加错误摘要（旧数据标记为已失效）
       get().patchResultTab(aiTabId, {
         result: prevTab?.result ?? null,
@@ -2119,7 +2137,7 @@ export const useStore = create<State>((set, get) => ({
       if (executionStopped && !stoppedNotified.has(request)) {
         stoppedNotified.add(request)
         set((s) => ({
-          aiSteps: mergeStep(s.aiSteps, { type: 'warn', text: 'AI 任务已被手动停止', runId })
+          aiSteps: mergeStep(s.aiSteps, { type: 'warn', text: tr('AI 任务已被手动停止'), runId })
         }))
       }
       set({ aiRunning: false })
@@ -2255,7 +2273,8 @@ export const useStore = create<State>((set, get) => ({
         operation,
         tables,
         normalizeDbType(conn.type),
-        contextWindowOf(get())
+        contextWindowOf(get()),
+        get().locale
       )
       if (executionStopped) return
       if (!res.ok) throw new Error(res.error)
@@ -2316,7 +2335,8 @@ export const useStore = create<State>((set, get) => ({
         firstRunSql,
         normalizeDbType(conn.type),
         contextWindowOf(get()),
-        decisions
+        decisions,
+        get().locale
       )
       if (executionStopped) return
       if (!res.ok) throw new Error(res.error)
@@ -2372,7 +2392,9 @@ export const useStore = create<State>((set, get) => ({
         conn.id,
         pending.sql,
         normalizeDbType(conn.type),
-        contextWindowOf(get())
+        contextWindowOf(get()),
+        undefined,
+        get().locale
       )
       if (executionStopped) return
       if (!res.ok) throw new Error(res.error)
@@ -2406,7 +2428,7 @@ export const useStore = create<State>((set, get) => ({
       if (executionStopped && !stoppedNotified.has(pending.sql)) {
         stoppedNotified.add(pending.sql)
         set((s) => ({
-          aiSteps: mergeStep(s.aiSteps, { type: 'warn', text: '写操作执行已被手动停止', runId })
+          aiSteps: mergeStep(s.aiSteps, { type: 'warn', text: tr('写操作执行已被手动停止'), runId })
         }))
       }
       set({ aiRunning: false })
@@ -2495,7 +2517,7 @@ export const useStore = create<State>((set, get) => ({
       const legacyEmpty = d.answer === '（未返回内容）'
       set({
         aiSteps: d.steps || [],
-        aiAnswer: legacyEmpty ? TASK_DONE_TEXT : d.answer || '',
+        aiAnswer: legacyEmpty ? taskDoneText(get().locale) : d.answer || '',
         aiSuccess: d.success ?? legacyEmpty,
         aiLastSql: d.lastSql ?? null,
         aiData: d.data ?? null,
@@ -2569,7 +2591,7 @@ export const useStore = create<State>((set, get) => ({
   /** 刷新「Our Free Model」目录（只重建该目录，不动其它目录） */
   async refreshFreeModels() {
     const res = await api.ai.refreshFreeModels()
-    if (!res.ok) throw new Error(res.error || '刷新失败')
+    if (!res.ok) throw new Error(res.error || tr('刷新失败'))
     const d = res.data!
     await get().loadModels()
     set({ knownGroups: upsertGroup(get().knownGroups, { name: d.name, kind: 'free' }) })
@@ -2578,7 +2600,7 @@ export const useStore = create<State>((set, get) => ({
   /** 刷新单个 WorkBuddy 账号目录（只重建该账号的组） */
   async refreshWorkbuddyAccount(accountId: string) {
     const res = await api.ai.refreshWorkbuddyAccount(accountId)
-    if (!res.ok) throw new Error(res.error || '刷新失败')
+    if (!res.ok) throw new Error(res.error || tr('刷新失败'))
     const d = res.data!
     await get().loadModels()
     set({ knownGroups: upsertGroup(get().knownGroups, { name: d.name, kind: 'workbuddy', accountId }) })
@@ -2592,7 +2614,7 @@ export const useStore = create<State>((set, get) => ({
     set({ credits: { ...get().credits, [accountId]: { ...hit, loading: true } } })
     try {
       const res = await api.ai.workbuddyCredits(accountId)
-      if (!res.ok) throw new Error(res.error || '积分查询失败')
+      if (!res.ok) throw new Error(res.error || tr('积分查询失败'))
       const d = res.data!
       set({
         credits: {
@@ -2619,6 +2641,38 @@ export const useStore = create<State>((set, get) => ({
     set({ theme: t })
   },
 
+  setLocale(l) {
+    applyLocale(l)
+    setCurrentLocale(l)
+    try {
+      localStorage.setItem('cylinx:locale', l)
+    } catch {
+      /* 存储不可用时忽略，仅本次会话生效 */
+    }
+    // 切换界面语言后，AI 聊天里上一次的回答可能是旧语言的（如中文），
+    // 主进程会在下次 ai:run 时按语言漂移重置对话历史；这里同步清掉前端展示的
+    // 旧语言回答/步骤，避免用户切换后仍看到上一种语言的输出。查询结果数据保留不动。
+    set({
+      locale: l,
+      aiSteps: [],
+      aiAnswer: '',
+      aiError: null,
+      aiErrorAnalysis: null,
+      aiPending: null,
+      aiSuccess: false
+    })
+    // 同步到主进程：IPC 错误文案、AI 提示词语言跟随界面
+    try {
+      void api.app.setLocale(l)
+    } catch {
+      /* preload 未就绪时忽略 */
+    }
+  },
+
+  t(zh, vars) {
+    return translate(get().locale, zh, vars)
+  },
+
   async addWorkspaceTab() {
     await get().persistAi()
     captureActiveTab(set, get)
@@ -2627,7 +2681,7 @@ export const useStore = create<State>((set, get) => ({
     const empty = emptyWorkspaceSnapshot()
     const n = s.workspaceTabs.length + 1
     set({
-      workspaceTabs: [...s.workspaceTabs, { id, title: `会话 ${n}` }],
+      workspaceTabs: [...s.workspaceTabs, { id, title: tr('会话 {n}', { n }) }],
       activeWorkspaceTabId: id,
       workspaceSnapshots: { ...s.workspaceSnapshots, [id]: empty },
       restoringResult: true,
@@ -2653,7 +2707,7 @@ export const useStore = create<State>((set, get) => ({
       await get().persistAi()
       const empty = emptyWorkspaceSnapshot()
       set({
-        workspaceTabs: [{ id, title: '会话 1' }],
+        workspaceTabs: [{ id, title: tr('会话 {n}', { n: 1 }) }],
         activeWorkspaceTabId: id,
         workspaceSnapshots: { [id]: empty },
         restoringResult: true,

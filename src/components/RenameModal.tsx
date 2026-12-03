@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { t } from '../i18n'
 
 interface Props {
   open: boolean
@@ -26,11 +27,11 @@ export function RenameModal({ open, table, busy, error, onClose, onSubmit }: Pro
   const submit = async () => {
     const name = value.trim()
     if (!name) {
-      setErr('表名不能为空')
+      setErr(t('表名不能为空'))
       return
     }
     if (name === table) {
-      setErr('新表名与当前相同，无需修改')
+      setErr(t('新表名与当前相同，无需修改'))
       return
     }
     setErr(null)
@@ -47,18 +48,18 @@ export function RenameModal({ open, table, busy, error, onClose, onSubmit }: Pro
       <div className="modal modal-narrow">
         <div className="editor-head">
           <div className="editor-title-wrap">
-            <span className="editor-title">重命名表</span>
+            <span className="editor-title">{t('重命名表')}</span>
             <span className="editor-table-name" title={table}>{table}</span>
           </div>
           {!busy ? (
-            <button className="icon-btn editor-close" onClick={onClose} title="关闭">
+            <button className="icon-btn editor-close" onClick={onClose} title={t('关闭')}>
               ✕
             </button>
           ) : null}
         </div>
 
         <div className="form-grid">
-          <label>新表名</label>
+          <label>{t('新表名')}</label>
           <input
             autoFocus
             value={value}

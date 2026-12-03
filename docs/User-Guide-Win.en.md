@@ -19,8 +19,9 @@ Cylinx brings database connections, table structure browsing, SQL queries, and A
 1. Download `Cylinx-0.1.0-win-x64-Setup.exe` and double-click to run it.
 2. If the blue "Windows protected your PC" screen appears, click **More info → Run anyway**.
    > This software does not have a commercial code-signing certificate, so Windows SmartScreen warns about the unsigned installer. This is normal and does not mean the file contains a virus.
-3. You can choose the installation folder in the wizard; by default it installs to the current user's `%LOCALAPPDATA%\Programs\Cylinx`, so **no administrator rights are required**. We recommend checking "Create a desktop shortcut".
-4. Once installation finishes, launch Cylinx from the desktop or the Start menu.
+3. The installer first displays a language-selection dialog: choose **English** or **简体中文 (Simplified Chinese)**, then click **OK**. The rest of the setup wizard (including the installation progress) is shown in the selected language.
+4. You can choose the installation folder in the wizard; by default it installs to the current user's `%LOCALAPPDATA%\Programs\Cylinx`, so **no administrator rights are required**. We recommend checking "Create a desktop shortcut".
+5. Once installation finishes, launch Cylinx from the desktop or the Start menu.
 
 > Portable use: You can double-click `release/win-unpacked/Cylinx.exe` directly (keep the entire `win-unpacked` folder). To build a single-file portable version, run `npx electron-builder --win portable --x64 -c.directories.output=release` in a development environment to generate `*-Portable.exe`.
 

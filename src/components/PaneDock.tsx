@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Splitter } from './Splitter'
+import { t } from '../i18n'
 
 /** AI 面板相对数据区的位置 */
 export type DockPos = 'left' | 'right' | 'top' | 'bottom'
@@ -182,25 +183,25 @@ export function PaneDock({ ai, main }: PaneDockProps) {
       className={'dock-dragbar' + (dragActive && dragRef.current?.panel === panel ? ' dragging' : '')}
       onMouseDown={(e) => startDrag(panel, e)}
       onTouchStart={(e) => startDrag(panel, e)}
-      title="按住拖动，可把面板停靠到左 / 右 / 上 / 下"
+      title={t('按住拖动，可把面板停靠到左 / 右 / 上 / 下')}
       role="button"
-      aria-label={`拖动${label}面板调整位置`}
+      aria-label={t('拖动{label}面板调整位置', { label })}
     >
       <span className="dock-grip" aria-hidden="true">⠿</span>
       <span className="dock-dragbar-label">{label}</span>
-      <span className="dock-dragbar-hint">拖动调整位置</span>
+      <span className="dock-dragbar-hint">{t('拖动调整位置')}</span>
     </div>
   )
 
   const aiPane = (
     <section className="dock-pane dock-ai" style={horizontal ? { width: currentSize, flex: '0 0 auto' } : { height: currentSize, flex: '0 0 auto' }}>
-      {dragBar('ai', 'AI 助手')}
+      {dragBar('ai', t('AI 助手'))}
       <div className="dock-pane-body">{ai}</div>
     </section>
   )
   const mainPane = (
     <main className="dock-pane dock-main">
-      {dragBar('main', '数据展示')}
+      {dragBar('main', t('数据展示'))}
       <div className="dock-pane-body">{main}</div>
     </main>
   )
@@ -223,7 +224,7 @@ export function PaneDock({ ai, main }: PaneDockProps) {
   )
 
   const ZONES: DockPos[] = ['left', 'right', 'top', 'bottom']
-  const zoneLabel: Record<DockPos, string> = { left: '停靠到左侧', right: '停靠到右侧', top: '停靠到上方', bottom: '停靠到下方' }
+  const zoneLabel: Record<DockPos, string> = { left: t('停靠到左侧'), right: t('停靠到右侧'), top: t('停靠到上方'), bottom: t('停靠到下方') }
 
   return (
     <div className={'pane-dock ' + (horizontal ? 'dock-horizontal' : 'dock-vertical')} ref={containerRef}>
@@ -235,7 +236,7 @@ export function PaneDock({ ai, main }: PaneDockProps) {
               <span className="dock-zone-tag">{zoneLabel[z]}</span>
             </div>
           ))}
-          <div className="dock-overlay-tip" style={{ left: cursor.x, top: cursor.y }}>松手放置</div>
+          <div className="dock-overlay-tip" style={{ left: cursor.x, top: cursor.y }}>{t('松手放置')}</div>
         </div>
       )}
     </div>

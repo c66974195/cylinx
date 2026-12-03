@@ -397,10 +397,14 @@ export interface DiagnoseOptions {
   error: string
   realTables: string[]
   schemas: TableSchema[]
+  /** 界面语言：决定注入 prompt 的事实清单语言 */
+  locale?: 'zh-CN' | 'en'
 }
 
 export function diagnoseSql(opts: DiagnoseOptions): SqlDiagnosis {
   const { sql, error, realTables, schemas } = opts
+  const locale = opts.locale ?? 'zh-CN'
+  const en = locale === 'en'
   const known = new Set<string>()
   for (const t of realTables) known.add(normalizeIdentifier(t).toLowerCase())
   for (const s of schemas) for (const c of s.columns) known.add(c.name.toLowerCase())
@@ -449,7 +453,7 @@ export function diagnoseSql(opts: DiagnoseOptions): SqlDiagnosis {
     (hasStructure && columns.some((c) => !c.exists))
 
   const facts = buildFacts({
-    keywordTypos, tables, columns, hasStructure, realTables, hasIssues
+    keywordTypos, tables, columns, hasStructure, realTables, hasIssues, en
   })
 
   return {
@@ -471,56 +475,79 @@ interface FactsInput {
   hasStructure: boolean
   realTables: string[]
   hasIssues: boolean
+  /** true = 英文界面（与 aiAgent 的 Locale 类型结构等价，避免反向依赖） */
+  en: boolean
 }
 
 function buildFacts(i: FactsInput): string {
   const lines: string[] = []
-  lines.push('【已由程序核对真实数据库结构，以下均为确定事实，不是推测】')
+  lines.push(i.en ? '【Verified against the real database schema — the following are facts, not guesses】' : '【已由程序核对真实数据库结构，以下均为确定事实，不是推测】')
 
   // 1) 关键字
   lines.push('')
-  lines.push(`1. 关键字拼写核对：${i.keywordTypos.length ? `发现 ${i.keywordTypos.length} 处错误` : '未发现拼写错误'}`)
-  for (const t of i.keywordTypos) lines.push(`   - \`${t.wrong}\` 写错了，正确应为 \`${t.correct}\``)
+  lines.push(
+    i.en
+      ? `1. Keyword spelling: ${i.keywordTypos.length ? `${i.keywordTypos.length} error(s) found` : 'no spelling errors found'}`
+      : `1. 关键字拼写核对：${i.keywordTypos.length ? `发现 ${i.keywordTypos.length} 处错误` : '未发现拼写错误'}`
+  )
+  for (const t of i.keywordTypos)
+    lines.push(i.en ? `   - \`${t.wrong}\` is misspelled; the correct keyword is \`${t.correct}\`` : `   - \`${t.wrong}\` 写错了，正确应为 \`${t.correct}\``)
 
   // 2) 表名
   lines.push('')
-  lines.push(`2. 表名核对：SQL 中共引用 ${i.tables.length} 个表`)
-  if (!i.tables.length) lines.push('   - （未能从 SQL 中解析出表名）')
+  lines.push(i.en ? `2. Table names: ${i.tables.length} table(s) referenced in the SQL` : `2. 表名核对：SQL 中共引用 ${i.tables.length} 个表`)
+  if (!i.tables.length) lines.push(i.en ? '   - (could not parse any table name from the SQL)' : '   - （未能从 SQL 中解析出表名）')
   for (const t of i.tables) {
     if (t.exists) {
-      lines.push(`   - \`${t.name}\`：✅ 数据库中存在`)
+      lines.push(i.en ? `   - \`${t.name}\`: ✅ exists in the database` : `   - \`${t.name}\`：✅ 数据库中存在`)
     } else {
-      const s = t.similar.length ? `；最相似的真实表：${t.similar.map((x) => `\`${x}\``).join('、')}` : ''
-      lines.push(`   - \`${t.name}\`：❌ 数据库中不存在${s}`)
+      const s = i.en
+        ? t.similar.length ? `; most similar real table(s): ${t.similar.map((x) => `\`${x}\``).join(', ')}` : ''
+        : t.similar.length ? `；最相似的真实表：${t.similar.map((x) => `\`${x}\``).join('、')}` : ''
+      lines.push(i.en ? `   - \`${t.name}\`: ❌ does not exist${s}` : `   - \`${t.name}\`：❌ 数据库中不存在${s}`)
     }
   }
 
   // 3) 字段名
   lines.push('')
   if (i.hasStructure) {
-    lines.push(`3. 字段名核对：SQL 中共引用 ${i.columns.length} 个字段`)
-    if (!i.columns.length) lines.push('   - （未引用具体字段，如 SELECT *）')
+    lines.push(i.en ? `3. Column names: ${i.columns.length} column(s) referenced in the SQL` : `3. 字段名核对：SQL 中共引用 ${i.columns.length} 个字段`)
+    if (!i.columns.length) lines.push(i.en ? '   - (no specific columns referenced, e.g. SELECT *)' : '   - （未引用具体字段，如 SELECT *）')
     for (const c of i.columns) {
       if (c.exists) {
-        lines.push(`   - \`${c.name}\`：✅ 真实存在`)
+        lines.push(i.en ? `   - \`${c.name}\`: ✅ exists` : `   - \`${c.name}\`：✅ 真实存在`)
       } else {
-        const s = c.similar.length ? `；最相似的真实字段：${c.similar.map((x) => `\`${x}\``).join('、')}` : ''
-        lines.push(`   - \`${c.name}\`：❌ 不存在${s}`)
+        const s = i.en
+          ? c.similar.length ? `; most similar real column(s): ${c.similar.map((x) => `\`${x}\``).join(', ')}` : ''
+          : c.similar.length ? `；最相似的真实字段：${c.similar.map((x) => `\`${x}\``).join('、')}` : ''
+        lines.push(i.en ? `   - \`${c.name}\`: ❌ does not exist${s}` : `   - \`${c.name}\`：❌ 不存在${s}`)
       }
     }
   } else {
-    lines.push('3. 字段名核对：未取到表结构，无法判定字段是否存在（请勿臆造字段，优先用 SELECT *）')
+    lines.push(
+      i.en
+        ? '3. Column names: no table structure was available, so column existence cannot be determined (do not invent columns; prefer SELECT *)'
+        : '3. 字段名核对：未取到表结构，无法判定字段是否存在（请勿臆造字段，优先用 SELECT *）'
+    )
   }
 
   // 4) 真实结构清单
   lines.push('')
-  lines.push('4. 可用于编写修正 SQL 的真实结构（严禁使用此清单之外的表名与字段名）')
+  lines.push(
+    i.en
+      ? '4. Real schema available for the corrected SQL (never use table or column names outside this list)'
+      : '4. 可用于编写修正 SQL 的真实结构（严禁使用此清单之外的表名与字段名）'
+  )
   const structured = i.tables.filter((t) => t.columns.length > 0)
   if (!structured.length) {
-    lines.push(`   - 数据库中真实存在的表（共 ${i.realTables.length} 个）：${i.realTables.slice(0, 80).join(', ') || '（未取到）'}`)
+    lines.push(
+      i.en
+        ? `   - Real tables in the database (${i.realTables.length} total): ${i.realTables.slice(0, 80).join(', ') || '(none available)'}`
+        : `   - 数据库中真实存在的表（共 ${i.realTables.length} 个）：${i.realTables.slice(0, 80).join(', ') || '（未取到）'}`
+    )
   } else {
     for (const t of structured) {
-      lines.push(`   - 表 \`${t.name}\` 的真实字段（共 ${t.columns.length} 个）：`)
+      lines.push(i.en ? `   - Real columns of table \`${t.name}\` (${t.columns.length} total):` : `   - 表 \`${t.name}\` 的真实字段（共 ${t.columns.length} 个）：`)
       for (const c of t.columns) {
         lines.push(`       · ${c.name}${c.type ? ` ${c.type}` : ''}${c.comment ? `  // ${c.comment}` : ''}`)
       }
@@ -528,11 +555,31 @@ function buildFacts(i: FactsInput): string {
   }
 
   lines.push('')
-  lines.push('【硬性要求】')
-  lines.push('- 上面列出的每一个 ❌ / 拼写错误都必须在同一条修正 SQL 里【一次性全部修好】，不允许只改一处；')
-  lines.push('- 修正 SQL 只能使用上面列出的真实表名与真实字段名，严禁臆造任何标识符；')
-  lines.push('- 若无法确定用户原本想查哪个字段，改用 SELECT * 或挑选最贴近的真实字段，并在建议中说明取舍；')
-  lines.push('- 修正后的 SQL 必须能直接执行成功，不能再出现未知列 / 未知表 / 语法错误；')
-  lines.push('- 在「错误原因」里逐项说明：关键字、表名、字段名各自的核对结论（即便某项没问题也要写明已核对）。')
+  lines.push(i.en ? '【Hard requirements】' : '【硬性要求】')
+  lines.push(
+    i.en
+      ? '- Every ❌ item / misspelling listed above must be fixed in the SAME corrected statement — do not fix only one of them;'
+      : '- 上面列出的每一个 ❌ / 拼写错误都必须在同一条修正 SQL 里【一次性全部修好】，不允许只改一处；'
+  )
+  lines.push(
+    i.en
+      ? '- The corrected SQL may only use the real table names and real column names listed above; never invent any identifier;'
+      : '- 修正 SQL 只能使用上面列出的真实表名与真实字段名，严禁臆造任何标识符；'
+  )
+  lines.push(
+    i.en
+      ? '- If it is unclear which column the user intended, use SELECT * or pick the closest real column, and explain the trade-off in the suggestion;'
+      : '- 若无法确定用户原本想查哪个字段，改用 SELECT * 或挑选最贴近的真实字段，并在建议中说明取舍；'
+  )
+  lines.push(
+    i.en
+      ? '- The corrected SQL must execute successfully: no unknown column / unknown table / syntax error may remain;'
+      : '- 修正后的 SQL 必须能直接执行成功，不能再出现未知列 / 未知表 / 语法错误；'
+  )
+  lines.push(
+    i.en
+      ? '- In "error cause", state the conclusion for keywords, table names and column names item by item (write that an item was checked even when it is fine).'
+      : '- 在「错误原因」里逐项说明：关键字、表名、字段名各自的核对结论（即便某项没问题也要写明已核对）。'
+  )
   return lines.join('\n')
 }

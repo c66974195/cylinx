@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { QueuedAiTask } from '../store'
+import { t } from '../i18n'
 
 interface Props {
   tasks: QueuedAiTask[]
@@ -54,12 +55,12 @@ export function TaskQueue({ tasks, onCancel, onEdit, onInsert }: Props) {
                 title={task.text}
                 onDoubleClick={() => startEdit(task)}
               >
-                {task.text || `📎 ${task.attachments.length} 个附件`}
+                {task.text || t('📎 {n} 个附件', { n: task.attachments.length })}
               </span>
             )}
-            <button className="ai-task-queue-btn" title="编辑任务（双击文本也可编辑）" onClick={() => startEdit(task)}>✎</button>
-            <button className="ai-task-queue-btn" title="插入对话（可继续编辑后手动执行）" onClick={() => onInsert(task.id)}>↳</button>
-            <button className="ai-task-queue-btn danger" title="取消任务" onClick={() => onCancel(task.id)}>×</button>
+            <button className="ai-task-queue-btn" title={t('编辑任务（双击文本也可编辑）')} onClick={() => startEdit(task)}>✎</button>
+            <button className="ai-task-queue-btn" title={t('插入对话（可继续编辑后手动执行）')} onClick={() => onInsert(task.id)}>↳</button>
+            <button className="ai-task-queue-btn danger" title={t('取消任务')} onClick={() => onCancel(task.id)}>×</button>
           </div>
         ))}
       </div>

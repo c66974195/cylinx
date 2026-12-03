@@ -132,6 +132,8 @@ export interface Api {
       llm: AiConfig
       /** 数据库类型，用于切换 AI 提示词与 SQL 方言 */
       dbType?: DbType
+      /** 界面语言，决定 AI 提示词与回复语言 */
+      locale?: 'zh-CN' | 'en'
       /** 提示词附件：图片走多模态、文本注入提示词 */
       attachments?: Attachment[]
       /** 展示流任务标识：同一次任务内的步骤共享，用于按任务分组 */
@@ -151,14 +153,17 @@ export interface Api {
       /** 模型上下文窗口（token），用于发送前裁剪超长上下文 */
       contextWindow?: number,
       /** 多条方案逐条确认：每条是否执行 */
-      decisions?: Array<{ toolCallId: string; run: boolean; sql: string }>
+      decisions?: Array<{ toolCallId: string; run: boolean; sql: string }>,
+      /** 界面语言，决定执行结果回填与续写总结的语言 */
+      locale?: string
     ) => Promise<{ ok: boolean; data?: AiWriteResult; error?: string }>
     explainError: (
       connId: string,
       sql: string,
       error: string,
       llm: AiConfig,
-      dbType?: DbType
+      dbType?: DbType,
+      locale?: string
     ) => Promise<{ ok: boolean; data?: string; error?: string }>
     reset: (connId: string) => Promise<{ ok: boolean; error?: string }>
     /** 清空指定连接的模型调用缓存（清空对话时调用，避免命中清理前的响应） */
@@ -175,7 +180,8 @@ export interface Api {
       operation: 'truncate' | 'delete' | 'drop',
       tables: string[],
       dbType?: DbType,
-      contextWindow?: number
+      contextWindow?: number,
+      locale?: string
     ) => Promise<{ ok: boolean; data?: AiWriteResult; error?: string }>
     /** 停止该连接当前正在执行的 AI 任务 / 写操作确认执行 */
     cancel: (connId: string) => Promise<{ ok: boolean; data?: boolean; error?: string }>
@@ -224,7 +230,7 @@ export interface Api {
       error?: string
     }>
     setActiveModel: (modelId: string) => Promise<{ ok: boolean; error?: string }>
-    testModel: (llm: AiConfig) => Promise<{ ok: boolean; data?: { ok: boolean; message: string }; error?: string }>
+    testModel: (llm: AiConfig, locale?: string) => Promise<{ ok: boolean; data?: { ok: boolean; message: string }; error?: string }>
     onStep: (cb: (step: AgentStep) => void) => () => void
   }
   app: {
@@ -262,6 +268,8 @@ export interface Api {
       defaultFilename?: string
     ) => Promise<{ ok: boolean; data?: { saved: boolean; path?: string }; error?: string }>
     platform: string
+    /** 同步界面语言到主进程，用于英文 IPC 错误文案 */
+    setLocale: (locale: 'zh-CN' | 'en') => Promise<{ ok: boolean }>
   }
   win: {
     minimize: () => Promise<void>

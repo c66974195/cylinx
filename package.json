@@ -83,6 +83,8 @@
       "oneClick": false,
       "perMachine": false,
       "allowElevation": false,
+      "displayLanguageSelector": true,
+      "installerLanguages": ["en_US", "zh_CN"],
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,

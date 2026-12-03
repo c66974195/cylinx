@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
+import { t } from '../i18n'
 
 interface Props {
   open: boolean
@@ -23,7 +24,7 @@ interface Props {
 function defaultFileName(title: string): string {
   const m = /·\s*(.+?)（/.exec(title)
   const table = (m?.[1] || 'export').replace(/[\\/:*?"<>|]/g, '_')
-  const kind = title.includes('结构和数据') ? 'struct_data' : title.includes('仅数据') ? 'data' : 'struct'
+  const kind = title.includes(t('结构和数据')) ? 'struct_data' : title.includes(t('仅数据')) ? 'data' : 'struct'
   return `${table}_${kind}.sql`
 }
 
@@ -99,10 +100,10 @@ export function SqlPreviewModal({
     try {
       const r = await saveTableSqlFile(table, mode, defaultFileName(title))
       if (!r.ok) {
-        setSaveErr(r.error ?? '保存失败')
+        setSaveErr(r.error ?? t('保存失败'))
         return
       }
-      if (r.saved) setSaved(r.path ?? '已保存')
+      if (r.saved) setSaved(r.path ?? t('已保存'))
     } catch (e: any) {
       setSaveErr(e?.message ?? String(e))
     } finally {
@@ -117,7 +118,7 @@ export function SqlPreviewModal({
     setOpenErr(null)
     try {
       const r = await window.api.app.openPath(saved)
-      if (!r.ok) setOpenErr(r.error ?? '打开失败')
+      if (!r.ok) setOpenErr(r.error ?? t('打开失败'))
     } catch (e: any) {
       setOpenErr(e?.message ?? String(e))
     } finally {
@@ -127,8 +128,8 @@ export function SqlPreviewModal({
 
   const previewHint = hasMore
     ? totalRows >= 0
-      ? `当前为预览：仅生成前 ${rowCount} 条 INSERT（共约 ${totalRows.toLocaleString()} 行）。点「保存 SQL 文件」才会全量分批生成。`
-      : `当前为预览：仅生成前 ${rowCount} 条 INSERT。点「保存 SQL 文件」才会全量分批生成。`
+      ? t('当前为预览：仅生成前 {rowCount} 条 INSERT（共约 {total} 行）。点「保存 SQL 文件」才会全量分批生成。', { rowCount, total: totalRows.toLocaleString() })
+      : t('当前为预览：仅生成前 {rowCount} 条 INSERT。点「保存 SQL 文件」才会全量分批生成。', { rowCount })
     : ''
 
   return (
@@ -139,22 +140,22 @@ export function SqlPreviewModal({
             <span className="editor-title">{title}</span>
             {rowCount > 0 && <span className="editor-db-badge">{rowCount} 行数据</span>}
             {hasMore && (
-              <span className="editor-db-badge warn" title="预览只包含部分数据">
+              <span className="editor-db-badge warn" title={t('预览只包含部分数据')}>
                 预览 {rowCount} 条
               </span>
             )}
           </div>
-          <button className="icon-btn editor-close" onClick={onClose} title="关闭">
+          <button className="icon-btn editor-close" onClick={onClose} title={t('关闭')}>
             ✕
           </button>
         </div>
 
         {busy ? (
-          <div className="editor-loading">正在生成预览…</div>
+          <div className="editor-loading">{t('正在生成预览…')}</div>
         ) : error ? (
           <div className="form-err">{error}</div>
         ) : !sql ? (
-          <div className="editor-empty-hint">没有生成内容</div>
+          <div className="editor-empty-hint">{t('没有生成内容')}</div>
         ) : (
           <>
             <pre id="sql-preview-text" className="sql-preview">{sql}</pre>
@@ -197,7 +198,7 @@ export function SqlPreviewModal({
             )}
             <div className="modal-actions">
               <button className="btn ghost small" onClick={copy}>
-                {copied ? '已复制 ✓' : '复制预览'}
+                {copied ? t('已复制 ✓') : t('复制预览')}
               </button>
               {!saveBusy ? (
                 <button className="btn ghost small" onClick={saveFile}>

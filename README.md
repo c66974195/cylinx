@@ -24,15 +24,15 @@ An AI-powered database visualization tool: **multi-database management** and **A
 
 > Unlike traditional database clients, Cylinx is built around an **embedded AI Agent**: describe a need in natural language, and it inspects the schema, generates and executes SQL, and reports the result; write operations always require UI confirmation. These screenshots highlight that differentiator.
 
-| AI chat and write confirmation | Self-healing SQL errors |
+| AI assistant and natural-language tasks | Multi-database connection dialog |
 | :---: | :---: |
-| ![AI chat and write confirmation](docs/images/write.png) | ![Self-healing SQL errors](docs/images/error.png) |
+| ![AI assistant and natural-language tasks](docs/images/en/write.png) | ![Multi-database connection dialog](docs/images/en/error.png) |
 
-| Multimodal chat with attachments | AI task conclusion |
+| AI model configuration | Light theme and workspace overview |
 | :---: | :---: |
-| ![Multimodal chat with attachments](docs/images/attachments.png) | ![AI task conclusion](docs/images/complete.png) |
+| ![AI model configuration](docs/images/en/attachments.png) | ![Light theme and workspace overview](docs/images/en/complete.png) |
 
-> More screenshots (main UI overview, schema editing, result-to-SQL dump, light theme, etc.) are in `docs/images/`.
+> More screenshots (main UI overview, schema editing, result-to-SQL dump, light theme, etc.) are in `docs/images/`; the English-UI counterparts are in `docs/images/en/`. The UI previews above use the English screenshots; where a live database or model was unavailable, the closest genuine English UI state is shown (e.g. the connection/model configuration dialogs).
 
 ## Project Structure
 

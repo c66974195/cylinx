@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEve
 import type { ColumnSchema, ForeignKeySchema, IndexSchema, TableSchema } from '../types'
 import { DB_TYPE_INFO, type DbType } from '../types'
 import { alterTableSql } from '../../electron/tableSchema'
+import { t } from '../i18n'
 
 /** 可用的列类型清单（按方言归一的小写名，输入框允许自由输入） */
 const COMMON_TYPES = [
@@ -87,7 +88,7 @@ export function TableEditorModal({
 
   const beforeRef = useRef<TableSchema | null>(null)
   const meta = draft?.meta ?? EMPTY_META
-  const sqlLabel = DB_TYPE_INFO[dbType]?.sql === false ? '命令' : 'SQL'
+  const sqlLabel = DB_TYPE_INFO[dbType]?.sql === false ? t('命令') : 'SQL'
 
   // SQL 预览：基于「原始结构 → 当前草稿」实时生成即将执行的变更语句，
   // 与保存时主进程执行的 alterTableSql 是同一个纯函数，所见即所执行。
@@ -190,15 +191,15 @@ export function TableEditorModal({
     if (!draft || !beforeRef.current) return
     const names = draft.columns.map((c) => c.name.trim())
     if (names.some((n) => !n)) {
-      setSaveErr('存在未命名的字段，请填写名称')
+      setSaveErr(t('存在未命名的字段，请填写名称'))
       return
     }
     if (new Set(names).size !== names.length) {
-      setSaveErr('字段名重复，请检查')
+      setSaveErr(t('字段名重复，请检查'))
       return
     }
     if (!draft.table.trim()) {
-      setSaveErr('表名不能为空')
+      setSaveErr(t('表名不能为空'))
       return
     }
     setSaving(true)
@@ -233,12 +234,12 @@ export function TableEditorModal({
   }
 
   const tabs: Array<[EditorTab, string]> = [
-    ['columns', `字段 ${draft?.columns.length ?? 0}`],
-    ['indexes', `索引 ${draft?.indexes.length ?? 0}`],
-    ['foreignKeys', `外键 ${draft?.foreignKeys.length ?? 0}`],
-    ['options', '选项'],
-    ['comment', '注释'],
-    ['sql-preview', `SQL 预览 ${previewSql.length ? `(${previewSql.length})` : ''}`]
+    ['columns', t('字段 {n}', { n: draft?.columns.length ?? 0 })],
+    ['indexes', t('索引 {n}', { n: draft?.indexes.length ?? 0 })],
+    ['foreignKeys', t('外键 {n}', { n: draft?.foreignKeys.length ?? 0 })],
+    ['options', t('选项')],
+    ['comment', t('注释')],
+    ['sql-preview', `${t('SQL 预览')} ${previewSql.length ? `(${previewSql.length})` : ''}`]
   ]
 
   return (
@@ -246,23 +247,23 @@ export function TableEditorModal({
       <div className="modal modal-editor">
         <div className="editor-head">
           <div className="editor-title-wrap">
-            <span className="editor-title">编辑表</span>
+            <span className="editor-title">{t('编辑表')}</span>
             <span className="editor-table-name" title={table}>{table}</span>
             <span className="editor-db-badge">{DB_TYPE_INFO[dbType]?.label ?? dbType}</span>
           </div>
-          <button className="icon-btn editor-close" onClick={onClose} title="关闭">
+          <button className="icon-btn editor-close" onClick={onClose} title={t('关闭')}>
             ✕
           </button>
         </div>
 
         {loading || !draft ? (
-          <div className="editor-loading">正在读取表结构…</div>
+          <div className="editor-loading">{t('正在读取表结构…')}</div>
         ) : (
           <>
             {/* 左上角功能按钮：保存 / 添加字段 / 插入字段 / 删除字段 */}
             <div className="editor-toolbar">
               {!saving ? (
-                <button className="btn primary small" onClick={submit} title="保存所有修改">
+                <button className="btn primary small" onClick={submit} title={t('保存所有修改')}>
                   保存
                 </button>
               ) : null}
@@ -272,7 +273,7 @@ export function TableEditorModal({
                   <button
                     className="btn ghost small"
                     onClick={addColumn}
-                    title="在字段列表末尾添加字段"
+                    title={t('在字段列表末尾添加字段')}
                   >
                     添加字段
                   </button>
@@ -281,14 +282,14 @@ export function TableEditorModal({
                       <button
                         className="btn ghost small"
                         onClick={insertColumn}
-                        title="在选中字段之前插入字段"
+                        title={t('在选中字段之前插入字段')}
                       >
                         插入字段
                       </button>
                       <button
                         className="btn ghost small danger-text"
                         onClick={deleteColumns}
-                        title="删除所有高亮选中的字段"
+                        title={t('删除所有高亮选中的字段')}
                       >
                         删除字段
                       </button>
@@ -299,8 +300,8 @@ export function TableEditorModal({
               <span className="toolbar-hint">
                 {tab === 'columns'
                   ? selectedCols.length > 0
-                    ? `已选 ${selectedCols.length} 个字段`
-                    : '点击选中字段，Ctrl/⌘ 多选，Shift 连续多选'
+                    ? t('已选 {n} 个字段', { n: selectedCols.length })
+                    : t('点击选中字段，Ctrl/⌘ 多选，Shift 连续多选')
                   : ''}
               </span>
             </div>
@@ -321,14 +322,14 @@ export function TableEditorModal({
               {tab === 'columns' && (
                 <div className="editor-col-table">
                   <div className="editor-col-head editor-col-grid">
-                    <span>名称</span>
-                    <span>类型</span>
-                    <span>长度</span>
-                    <span>默认值</span>
-                    <span>不是 Null</span>
-                    <span>主键</span>
-                    <span>注释</span>
-                    <span>顺序</span>
+                    <span>{t('名称')}</span>
+                    <span>{t('类型')}</span>
+                    <span>{t('长度')}</span>
+                    <span>{t('默认值')}</span>
+                    <span>{t('不是 Null')}</span>
+                    <span>{t('主键')}</span>
+                    <span>{t('注释')}</span>
+                    <span>{t('顺序')}</span>
                   </div>
                   <div className="editor-col-list">
                     {draft.columns.map((c, i) => (
@@ -340,45 +341,45 @@ export function TableEditorModal({
                         }
                         key={i}
                         onClick={(e) => toggleSelect(i, e)}
-                        title="点击选中该字段；Ctrl/⌘ 点击多选，Shift 点击连续多选"
+                        title={t('点击选中该字段；Ctrl/⌘ 点击多选，Shift 点击连续多选')}
                       >
                         <input
                           style={inputStyle}
                           value={c.name}
-                          placeholder="字段名"
+                          placeholder={t('字段名')}
                           onChange={(e) => patchCol(i, () => ({ name: e.target.value }))}
                         />
                         <input
                           style={inputStyle}
                           list="cylinx-types"
                           value={c.type}
-                          placeholder="类型"
+                          placeholder={t('类型')}
                           onChange={(e) => patchCol(i, () => ({ type: e.target.value }))}
                         />
                         <input
                           style={inputStyle}
                           value={c.length}
-                          placeholder="长度"
+                          placeholder={t('长度')}
                           onChange={(e) => patchCol(i, () => ({ length: e.target.value }))}
                         />
                         <input
                           style={inputStyle}
                           value={c.defaultValue ?? ''}
-                          placeholder="默认值"
+                          placeholder={t('默认值')}
                           onChange={(e) =>
                             patchCol(i, () => ({
                               defaultValue: e.target.value === '' ? null : e.target.value
                             }))
                           }
                         />
-                        <label className="flag flag-center" title="不是 Null（勾选即为 NOT NULL）">
+                        <label className="flag flag-center" title={t('不是 Null（勾选即为 NOT NULL）')}>
                           <input
                             type="checkbox"
                             checked={!c.nullable}
                             onChange={(e) => patchCol(i, () => ({ nullable: !e.target.checked }))}
                           />
                         </label>
-                        <label className="flag flag-center pk-flag" title="主键">
+                        <label className="flag flag-center pk-flag" title={t('主键')}>
                           <input
                             type="checkbox"
                             checked={c.primaryKey}
@@ -388,21 +389,21 @@ export function TableEditorModal({
                         <input
                           style={inputStyle}
                           value={c.comment}
-                          placeholder="注释"
+                          placeholder={t('注释')}
                           onChange={(e) => patchCol(i, () => ({ comment: e.target.value }))}
                         />
                         <div className="col-ops">
-                          <button className="btn ghost tiny" title="上移" onClick={() => moveColumn(i, -1)}>
+                          <button className="btn ghost tiny" title={t('上移')} onClick={() => moveColumn(i, -1)}>
                             ↑
                           </button>
-                          <button className="btn ghost tiny" title="下移" onClick={() => moveColumn(i, 1)}>
+                          <button className="btn ghost tiny" title={t('下移')} onClick={() => moveColumn(i, 1)}>
                             ↓
                           </button>
                         </div>
                       </div>
                     ))}
                     {draft.columns.length === 0 && (
-                      <div className="editor-empty-hint">暂无字段，点击左上角「添加字段」开始</div>
+                      <div className="editor-empty-hint">{t('暂无字段，点击左上角「添加字段」开始')}</div>
                     )}
                   </div>
                 </div>
@@ -415,10 +416,10 @@ export function TableEditorModal({
                       <input
                         style={inputStyle}
                         value={idx.name}
-                        placeholder="索引名"
+                        placeholder={t('索引名')}
                         onChange={(e) => patchIndex(i, () => ({ name: e.target.value }))}
                       />
-                      <label className="flag" title="唯一索引">
+                      <label className="flag" title={t('唯一索引')}>
                         <input
                           type="checkbox"
                           checked={idx.unique}
@@ -468,7 +469,7 @@ export function TableEditorModal({
                     ＋ 添加索引
                   </button>
                   {draft.indexes.length === 0 && (
-                    <div className="editor-empty-hint">暂无索引，点击下方按钮添加</div>
+                    <div className="editor-empty-hint">{t('暂无索引，点击下方按钮添加')}</div>
                   )}
                 </div>
               )}
@@ -480,17 +481,17 @@ export function TableEditorModal({
                       <input
                         style={inputStyle}
                         value={fk.name}
-                        placeholder="约束名"
+                        placeholder={t('约束名')}
                         onChange={(e) => patchFk(i, () => ({ name: e.target.value }))}
                       />
                       <input
                         style={inputStyle}
                         value={fk.refTable}
-                        placeholder="引用表"
+                        placeholder={t('引用表')}
                         onChange={(e) => patchFk(i, () => ({ refTable: e.target.value }))}
                       />
                       <div className="sub-cols">
-                        <span className="sub-label">本表列</span>
+                        <span className="sub-label">{t('本表列')}</span>
                         {draft.columns.map((c) => (
                           <label
                             key={c.name}
@@ -510,7 +511,7 @@ export function TableEditorModal({
                             {c.name}
                           </label>
                         ))}
-                        <span className="sub-label">引用列</span>
+                        <span className="sub-label">{t('引用列')}</span>
                         {draft.columns.map((c) => (
                           <label
                             key={'r-' + c.name}
@@ -550,7 +551,7 @@ export function TableEditorModal({
                     ＋ 添加外键
                   </button>
                   {draft.foreignKeys.length === 0 && (
-                    <div className="editor-empty-hint">暂无外键，点击下方按钮添加</div>
+                    <div className="editor-empty-hint">{t('暂无外键，点击下方按钮添加')}</div>
                   )}
                 </div>
               )}
@@ -560,40 +561,40 @@ export function TableEditorModal({
                   <div className="form-grid">
                     {dbType === 'mysql' && (
                       <>
-                        <label>存储引擎</label>
+                        <label>{t('存储引擎')}</label>
                         <input
                           style={inputStyle}
                           value={meta.engine}
-                          placeholder="如 InnoDB / MyISAM"
+                          placeholder={t('如 InnoDB / MyISAM')}
                           onChange={(e) =>
                             patchDraft((d) => ({ meta: { ...d.meta, engine: e.target.value } }))
                           }
                         />
-                        <label>字符集</label>
+                        <label>{t('字符集')}</label>
                         <input
                           style={inputStyle}
                           value={meta.charset}
-                          placeholder="如 utf8mb4"
+                          placeholder={t('如 utf8mb4')}
                           onChange={(e) =>
                             patchDraft((d) => ({ meta: { ...d.meta, charset: e.target.value } }))
                           }
                         />
-                        <label>排序规则</label>
+                        <label>{t('排序规则')}</label>
                         <input
                           style={inputStyle}
                           value={meta.collation}
-                          placeholder="如 utf8mb4_general_ci"
+                          placeholder={t('如 utf8mb4_general_ci')}
                           onChange={(e) =>
                             patchDraft((d) => ({ meta: { ...d.meta, collation: e.target.value } }))
                           }
                         />
                       </>
                     )}
-                    <label>表空间</label>
+                    <label>{t('表空间')}</label>
                     <input
                       style={inputStyle}
                       value={meta.tablespace}
-                      placeholder={dbType === 'oracle' ? 'Oracle 表空间' : '可选'}
+                      placeholder={dbType === 'oracle' ? t('Oracle 表空间') : t('可选')}
                       onChange={(e) =>
                         patchDraft((d) => ({ meta: { ...d.meta, tablespace: e.target.value } }))
                       }
@@ -601,12 +602,12 @@ export function TableEditorModal({
                   </div>
                   <div className="editor-meta-note">
                     {dbType === 'mysql'
-                      ? 'MySQL 可直接修改引擎、字符集与排序规则；其它数据库的表空间修改会在保存时转为对应 DDL。'
+                      ? t('MySQL 可直接修改引擎、字符集与排序规则；其它数据库的表空间修改会在保存时转为对应 DDL。')
                       : dbType === 'postgresql'
-                        ? 'PostgreSQL 的表空间变更仅对新建表生效。'
+                        ? t('PostgreSQL 的表空间变更仅对新建表生效。')
                         : dbType === 'sqlserver'
-                          ? '当前版本的引擎/字符集选项不适用于 SQL Server。'
-                          : 'Oracle 的表空间变更仅对新建表生效。'}
+                          ? t('当前版本的引擎/字符集选项不适用于 SQL Server。')
+                          : t('Oracle 的表空间变更仅对新建表生效。')}
                   </div>
                 </div>
               )}
@@ -614,11 +615,11 @@ export function TableEditorModal({
               {tab === 'comment' && (
                 <div className="editor-meta">
                   <div className="form-grid">
-                    <label>表注释</label>
+                    <label>{t('表注释')}</label>
                     <textarea
                       style={{ ...inputStyle, minHeight: 120, resize: 'vertical' }}
                       value={meta.comment}
-                      placeholder="表级注释"
+                      placeholder={t('表级注释')}
                       onChange={(e) => patchDraft((d) => ({ meta: { ...d.meta, comment: e.target.value } }))}
                     />
                   </div>
@@ -645,7 +646,7 @@ export function TableEditorModal({
             </div>
 
             <div className={'form-err' + (saveErr || error ? '' : ' ok')}>
-              {saveErr || error || (savedOk ? `已应用${sqlLabel}变更` : '')}
+              {saveErr || error || (savedOk ? t('已应用{label}变更', { label: sqlLabel }) : '')}
             </div>
             <div className="modal-actions">
             {!saving ? (

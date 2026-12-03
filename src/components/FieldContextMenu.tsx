@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { copyToClipboard } from '../util'
 import { useMenuPosition } from './useMenuPosition'
 
@@ -41,13 +42,13 @@ export function FieldContextMenu({ field, x, y, onClose }: Props) {
             onClose()
             void copyToClipboard(field)
           }}
-          title="复制字段名到剪贴板"
+          title={t('复制字段名到剪贴板')}
         >
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
             <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
             <path d="M10.5 3.5v-1a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 2.5v5A1.5 1.5 0 0 0 4 9h1" />
           </svg>
-          复制字段名
+          {t('复制字段名')}
         </div>
       </div>
     </>

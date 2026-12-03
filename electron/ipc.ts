@@ -30,6 +30,7 @@ import {
   runAgent,
   continueConversation,
   initHistory,
+  systemLanguageChanged,
   createLlmProgress,
   completeWithCache,
   type DbAdapter,
@@ -60,6 +61,12 @@ import { fetchFreeModels } from './freeModels'
 import { discoverCredentials, fetchWorkbuddyModels, fetchWorkbuddyCredits, isExpired, chatBaseOf } from './workbuddy'
 import { mergeChannelModels, rebuildGroupModels, type ChannelEntry } from './modelMerge'
 import { FREE_MODEL_BASE_URL, FREE_MODEL_GROUP, workbuddyGroupName } from '../src/types'
+
+/** 界面语言（由渲染层 app:setLocale 同步），用于把面向用户的错误文案切换为英文 */
+let ipcLocale: 'zh-CN' | 'en' = 'zh-CN'
+function trIpc(zh: string, en: string): string {
+  return ipcLocale === 'en' ? en : zh
+}
 
 function ok<T>(data: T) {
   return { ok: true, data }
@@ -186,6 +193,10 @@ function cancelExecution(connId: string): boolean {
 }
 
 export function registerIpc() {
+  ipcMain.handle('app:setLocale', async (_e, locale: 'zh-CN' | 'en') => {
+    ipcLocale = locale === 'en' ? 'en' : 'zh-CN'
+    return ok(true)
+  })
   // ---- 连接管理 ----
   ipcMain.handle('db:listConnections', async () => {
     try {
@@ -249,7 +260,7 @@ export function registerIpc() {
   ipcMain.handle('db:testConnection', async (_e, profile: ConnectionProfile) => {
     try {
       const ms = await testConnection(profile)
-      return ok({ ok: true, message: `连接成功（${ms}ms）`, ms })
+      return ok({ ok: true, message: trIpc('连接成功', 'Connected') + ` (${ms}ms)`, ms })
     } catch (e: any) {
       return fail(e?.message ?? String(e))
     }
@@ -268,7 +279,7 @@ export function registerIpc() {
       }
     } catch (e: any) {
       if (e?.name === 'AbortError' || /已被手动停止/.test(e?.message ?? '')) {
-        return fail('查询已被手动停止')
+        return fail(trIpc('查询已被手动停止', 'Query stopped manually'))
       }
       return fail(e?.message ?? String(e))
     }
@@ -289,7 +300,7 @@ export function registerIpc() {
         }
       } catch (e: any) {
         if (e?.name === 'AbortError' || /已被手动停止/.test(e?.message ?? '')) {
-          return fail('查询已被手动停止')
+          return fail(trIpc('查询已被手动停止', 'Query stopped manually'))
         }
         return fail(e?.message ?? String(e))
       }
@@ -395,11 +406,11 @@ export function registerIpc() {
       try {
         const win = BrowserWindow.fromWebContents(event.sender)
         const res = await dialog.showSaveDialog(win!, {
-          title: '保存 SQL 文件',
+          title: trIpc('保存 SQL 文件', 'Save SQL file'),
           defaultPath: defaultFilename || `${table}.sql`,
           filters: [
-            { name: 'SQL 文件', extensions: ['sql'] },
-            { name: '所有文件', extensions: ['*'] }
+            { name: trIpc('SQL 文件', 'SQL file'), extensions: ['sql'] },
+            { name: trIpc('所有文件', 'All files'), extensions: ['*'] }
           ]
         })
         if (res.canceled || !res.filePath) return ok({ saved: false })
@@ -430,6 +441,8 @@ export function registerIpc() {
         request: string
         llm: LLMOptions
         dbType?: DbType
+        /** 界面语言，决定 AI 提示词与回复语言 */
+        locale?: 'zh-CN' | 'en'
         /** 提示词附件：图片走多模态、文本注入提示词 */
         attachments?: Array<{
           name: string
@@ -468,17 +481,36 @@ export function registerIpc() {
         }
         const dbAdapter = makeDbAdapter(connId, signal)
         let conv = conversations.get(connId)
+        // 界面语言以本次请求携带的 locale 为唯一权威源：既用于判断 system 是否漂移，
+        // 也用于本次提示词与工具定义的语言。此前重置判断读 payload.locale、而提示词读全局
+        // ipcLocale，两者只能靠 app:setLocale 的异步同步对齐——一旦时序错位，就会出现
+        // 「英文 system + 中文工具定义」的混合上下文，模型转而用中文回答。
+        const locale: 'zh-CN' | 'en' = payload.locale
+          ? payload.locale === 'en' ? 'en' : 'zh-CN'
+          : ipcLocale
+        if (payload.locale) ipcLocale = locale
         if (!conv) {
           // 内存无上下文时，尝试从磁盘恢复该连接的历史（支持重连后继续多轮）
           const persisted = loadConversation(connId)
           if (persisted) {
             conv = { history: persisted.history, pendingToolCallId: undefined, llm }
           } else {
-            conv = { history: initHistory(dbType), pendingToolCallId: undefined, llm }
+            conv = { history: initHistory(dbType, locale), pendingToolCallId: undefined, llm }
           }
           conversations.set(connId, conv)
         } else {
           conv.llm = llm
+        }
+        // 界面语言变化时同步更新 system 提示词，使 AI 回复语言跟随界面。
+        // 关键：切换语言只改 system 一条是不够的——历史里此前累积的 user / assistant /
+        // tool 回灌多为旧语言（如中文），模型会跟随上下文继续用旧语言回答；同时缓存键
+        // 窗口不含 system，旧语言的响应可能被回放。故一旦检测到 system 提示的语言漂移，
+        // 就重置该连接的对话历史并清空其缓存，让新语言下从干净的上下文开始。
+        if (payload.locale && systemLanguageChanged(conv.history, dbType, locale)) {
+          conv = { history: initHistory(dbType, locale), pendingToolCallId: undefined, llm }
+          conversations.set(connId, conv)
+          sharedLlmCache().clearNamespace(connId)
+          deleteConversation(connId)
         }
         // 若上一次有未确认的写操作，先以“已取消”闭合该 function call，
         // 避免历史中残留未配对的工具调用导致后续模型调用非法。
@@ -487,7 +519,10 @@ export function registerIpc() {
             role: 'tool',
             tool_call_id: conv.pendingToolCallId,
             name: 'propose_write',
-            content: '用户开始了新的任务，上一次的写操作方案未确认，已自动取消。'
+            content:
+              locale === 'en'
+                ? 'The user started a new task. The previous write proposal was never confirmed and has been cancelled automatically.'
+                : '用户开始了新的任务，上一次的写操作方案未确认，已自动取消。'
           })
           conv.pendingToolCallId = undefined
         }
@@ -519,9 +554,16 @@ export function registerIpc() {
           const explicit = /['"]([^'"]{2,60})['"]/.test(request) ||
             /[A-Za-z_][\w-]*[-_]?\d+/.test(request.replace(/sql|SQL|delete|删除|insert|添加/gi, ''))
           const rules = explicit
-            ? `- 用户在请求里明确点名了目标（如某个具体值/编号），只按用户明确指定的目标处理（删除时删除该目标，验证时只检查该目标是否已不存在），不要遍历其它表或 INSERT。\n- 先在下面的 SQL 列表中找到包含该目标值的那条 INSERT，用它的表名与全部字段值精确定位。若列表里找不到完全匹配，就按用户点名的值在相关表里精确定位，不要猜其它记录。`
-            : `- 这些就是「刚刚添加的数据」的全部来源。上面的 SQL 里有 ${sqls.length} 条 INSERT，你就必须生成 ${sqls.length} 条 DELETE，数量严格相同，逐条对应，不多不少。\n- 每条 DELETE 用对应 INSERT 里的表名与字段值精确定位（例如按 INSERT 的主键/唯一键值或全部字段值），不要合并成一条，也不要遗漏。\n- 如果某条 INSERT 缺少可安全定位的字段，也要在方案里保留对应的 DELETE 条目并说明，不能减少数量。`
-          effectiveRequest = `${request}\n\n【上面这些任务实际执行的 SQL（共 ${sqls.length} 条，按执行历史倒序：1 为最新）】\n${block}\n\n【硬性要求】\n${rules}\n- 【逐条确认】每一条 DELETE 必须单独调用一次 propose_write 工具（sql 参数里只放这一条 DELETE），不要在一次工具调用里放多条语句。请在**同一轮里把全部 DELETE 一次性并行提交**（每个 propose_write 一条），界面会把每条 SQL 单独列出、各自确认/取消。\n- 不要去 list_tables 遍历其它表找「新增数据」，不要凭时间猜测；只按上面列出的 SQL 与用户点名的目标定位。\n- 【验证类请求】若用户问「是否删除成功 / 检查删除结果」，直接用 execute_readonly_sql 查询上面 SQL 涉及的表与目标值是否还存在（如 SELECT COUNT(*) ... WHERE 同一条件），不要只回答「我先看看有哪些表」。`
+            ? locale === 'en'
+              ? `- The user explicitly named a target in the request (e.g. a specific value/ID). Handle only the target the user named (delete that target, or verify only whether that target no longer exists); do not iterate other tables or INSERTs.\n- First find the INSERT in the SQL list below that contains that target value, and locate it precisely with its table name and all field values. If no exact match is found in the list, locate it precisely in the relevant table by the value the user named; do not guess other records.`
+              : `- 用户在请求里明确点名了目标（如某个具体值/编号），只按用户明确指定的目标处理（删除时删除该目标，验证时只检查该目标是否已不存在），不要遍历其它表或 INSERT。\n- 先在下面的 SQL 列表中找到包含该目标值的那条 INSERT，用它的表名与全部字段值精确定位。若列表里找不到完全匹配，就按用户点名的值在相关表里精确定位，不要猜其它记录。`
+            : locale === 'en'
+              ? `- These are all the sources of "the data just added". The SQL above contains ${sqls.length} INSERTs, so you must generate exactly ${sqls.length} DELETEs — same count, one-to-one, no more and no less.\n- Each DELETE must locate the row precisely using the table name and field values from the corresponding INSERT (e.g. by its primary/unique key value or all field values). Do not merge them into one statement and do not omit any.\n- If an INSERT lacks fields that safely identify a row, still keep the corresponding DELETE entry in the plan and explain it; never reduce the count.`
+              : `- 这些就是「刚刚添加的数据」的全部来源。上面的 SQL 里有 ${sqls.length} 条 INSERT，你就必须生成 ${sqls.length} 条 DELETE，数量严格相同，逐条对应，不多不少。\n- 每条 DELETE 用对应 INSERT 里的表名与字段值精确定位（例如按 INSERT 的主键/唯一键值或全部字段值），不要合并成一条，也不要遗漏。\n- 如果某条 INSERT 缺少可安全定位的字段，也要在方案里保留对应的 DELETE 条目并说明，不能减少数量。`
+          effectiveRequest =
+            locale === 'en'
+              ? `${request}\n\n[SQL actually executed by the task above (${sqls.length} total, in reverse execution order: 1 = newest)]\n${block}\n\n[Hard requirements]\n${rules}\n- [One confirmation per statement] Each DELETE must be submitted in its own propose_write tool call (put only that single DELETE in the sql parameter); never put multiple statements in one tool call. Submit all DELETEs at once in the same turn (one propose_write per DELETE) — the UI lists each SQL separately for individual confirm/cancel.\n- Do not run list_tables to hunt for "newly added data" in other tables, and do not guess by timestamp; locate only from the SQL listed above and the target the user named.\n- [Verification requests] If the user asks "was the deletion successful / check the deletion result", use execute_readonly_sql to check whether the rows touched by the SQL above still exist (e.g. SELECT COUNT(*) ... WHERE the same condition). Do not just answer "let me first look at which tables exist".`
+              : `${request}\n\n【上面这些任务实际执行的 SQL（共 ${sqls.length} 条，按执行历史倒序：1 为最新）】\n${block}\n\n【硬性要求】\n${rules}\n- 【逐条确认】每一条 DELETE 必须单独调用一次 propose_write 工具（sql 参数里只放这一条 DELETE），不要在一次工具调用里放多条语句。请在**同一轮里把全部 DELETE 一次性并行提交**（每个 propose_write 一条），界面会把每条 SQL 单独列出、各自确认/取消。\n- 不要去 list_tables 遍历其它表找「新增数据」，不要凭时间猜测；只按上面列出的 SQL 与用户点名的目标定位。\n- 【验证类请求】若用户问「是否删除成功 / 检查删除结果」，直接用 execute_readonly_sql 查询上面 SQL 涉及的表与目标值是否还存在（如 SELECT COUNT(*) ... WHERE 同一条件），不要只回答「我先看看有哪些表」。`
         }
         // 每轮推理前检查是否已被停止
         const result = await runAgent({
@@ -536,13 +578,14 @@ export function registerIpc() {
           dbType,
           runId: payload.runId,
           cacheNamespace: connId,
-          contextWindow
+          contextWindow,
+          locale
         })
         conv.pendingToolCallId = result.pendingToolCallId
         return ok(result)
       } catch (e: any) {
         if (aborted || e?.name === 'AbortError' || /已被手动停止/.test(e?.message ?? '')) {
-          return fail('AI 任务已被手动停止')
+          return fail(trIpc('AI 任务已被手动停止', 'AI task stopped manually'))
         }
         return fail(e?.message ?? String(e))
       } finally {
@@ -561,13 +604,18 @@ export function registerIpc() {
       dbType?: DbType,
       contextWindow?: number,
       /** 多条方案逐条确认时传入：每条的 toolCallId 与是否执行；不传则按旧行为执行 sql */
-      decisions?: Array<{ toolCallId: string; run: boolean; sql: string }>
+      decisions?: Array<{ toolCallId: string; run: boolean; sql: string }>,
+      /** 界面语言，决定执行结果回填与续写总结的语言 */
+      uiLocale?: string
     ) => {
     try {
       const conv = conversations.get(connId)
       if (!conv || !conv.pendingToolCallId) {
-        return fail('没有待确认的写操作，或对话已切换/重置。')
+        return fail(trIpc('没有待确认的写操作，或对话已切换/重置。', 'No pending write operation, or the conversation changed/reset.'))
       }
+      // 与 ai:run 同一口径：请求携带的 locale 为唯一权威源
+      const locale: 'zh-CN' | 'en' = uiLocale === 'en' ? 'en' : 'zh-CN'
+      if (uiLocale) ipcLocale = locale
       // 登记取消句柄：写操作执行与后续总结都可被「停止」
       const controller = beginExecution(connId)
       let aborted = false
@@ -586,14 +634,14 @@ export function registerIpc() {
           for (const d of decisions) {
             let content: string
             if (!d.run) {
-              content = '用户取消了这条写操作。'
+              content = trIpc('用户取消了这条写操作。', 'The user cancelled this write operation.')
             } else {
               // 过程详情里列出用户确认后实际执行的 SQL（此前只回填模型，界面看不到）
-              event.sender.send('ai:step', { type: 'status', phase: 'tool', text: '写操作已确认执行', status: 'done', data: { tool: 'propose_write', sql: d.sql, confirmed: true, result: 'SQL 见详情' }, time: Date.now() } as AgentStep)
+              event.sender.send('ai:step', { type: 'status', phase: 'tool', text: trIpc('写操作已确认执行', 'Write confirmed'), status: 'done', data: { tool: 'propose_write', sql: d.sql, confirmed: true, result: trIpc('SQL 见详情', 'See details for SQL') }, time: Date.now() } as AgentStep)
               const { result: r, executedSqls: actual } = await executeWriteSql(connId, d.sql, signal)
               executedSqls.push(...actual)
               if (!execRes) execRes = r
-              content = `写操作已执行，影响行数：${r.affectedRows ?? 0}。`
+              content = trIpc(`写操作已执行，影响行数：${r.affectedRows ?? 0}。`, `Write executed. Affected rows: ${r.affectedRows ?? 0}.`)
             }
             conv.history.push({
               role: 'tool',
@@ -604,7 +652,7 @@ export function registerIpc() {
           }
           execRes = execRes ?? ({ columns: [], rows: [], hasResult: false, affectedRows: 0, durationMs: 0 } as QueryResult)
         } else {
-          event.sender.send('ai:step', { type: 'status', phase: 'tool', text: '写操作已确认执行', status: 'done', data: { tool: 'propose_write', sql: sql, confirmed: true, result: 'SQL 见详情' }, time: Date.now() } as AgentStep)
+          event.sender.send('ai:step', { type: 'status', phase: 'tool', text: trIpc('写操作已确认执行', 'Write confirmed'), status: 'done', data: { tool: 'propose_write', sql: sql, confirmed: true, result: trIpc('SQL 见详情', 'See details for SQL') }, time: Date.now() } as AgentStep)
           const executed = await executeWriteSql(connId, sql, signal)
           execRes = executed.result
           executedSqls.push(...executed.executedSqls)
@@ -614,7 +662,7 @@ export function registerIpc() {
             role: 'tool',
             tool_call_id: toolCallId,
             name: 'propose_write',
-            content: `写操作已执行，影响行数：${execRes.affectedRows ?? 0}。`
+            content: trIpc(`写操作已执行，影响行数：${execRes.affectedRows ?? 0}。`, `Write executed. Affected rows: ${execRes.affectedRows ?? 0}.`)
           })
         }
         conv.pendingToolCallId = undefined
@@ -628,7 +676,8 @@ export function registerIpc() {
           signal,
           dbType: normalizeType(dbType),
           cacheNamespace: connId,
-          contextWindow: contextWindow ?? activeContextWindow()
+          contextWindow: contextWindow ?? activeContextWindow(),
+          locale
         })
         // 续写阶段若又产生写操作方案，把挂起状态同步给界面，等待用户再次确认
         if (followUp.pendingAction) {
@@ -647,7 +696,7 @@ export function registerIpc() {
         })
       } catch (e: any) {
         if (aborted || e?.name === 'AbortError' || /已被手动停止/.test(e?.message ?? '')) {
-          return fail('写操作执行已被手动停止')
+          return fail(trIpc('写操作执行已被手动停止', 'Write execution stopped manually'))
         }
         throw e
       } finally {
@@ -663,9 +712,9 @@ export function registerIpc() {
     'ai:generateTableSql',
     async (_e, operation: TableBatchOperation, tables: string[], dbType?: DbType) => {
       try {
-        if (!['truncate', 'delete', 'drop'].includes(operation)) return fail('无效的操作类型')
+        if (!['truncate', 'delete', 'drop'].includes(operation)) return fail(trIpc('无效的操作类型', 'Invalid operation type'))
         const statements = buildTableBatchSql(operation, normalizeType(dbType), tables)
-        if (statements.length === 0) return fail('没有可操作的表')
+        if (statements.length === 0) return fail(trIpc('没有可操作的表', 'No tables to operate on'))
         return ok({ sqls: statements, sql: statements.join('\n') })
       } catch (e: any) {
         return fail(e?.message ?? String(e))
@@ -682,15 +731,19 @@ export function registerIpc() {
       operation: TableBatchOperation,
       tables: string[],
       dbType?: DbType,
-      contextWindow?: number
+      contextWindow?: number,
+      /** 界面语言，决定执行结果回填与续写总结的语言 */
+      uiLocale?: string
     ) => {
       try {
         const conv = conversations.get(connId)
         if (!conv || !conv.pendingToolCallId) {
-          return fail('没有待确认的批量操作，或对话已切换/重置。')
+          return fail(trIpc('没有待确认的批量操作，或对话已切换/重置。', 'No pending batch operation, or the conversation changed/reset.'))
         }
+        const locale: 'zh-CN' | 'en' = uiLocale === 'en' ? 'en' : 'zh-CN'
+        if (uiLocale) ipcLocale = locale
         const statements = buildTableBatchSql(operation, normalizeType(dbType), tables)
-        if (statements.length === 0) return fail('没有可操作的表')
+        if (statements.length === 0) return fail(trIpc('没有可操作的表', 'No tables to operate on'))
 
         const controller = beginExecution(connId)
         let aborted = false
@@ -706,8 +759,8 @@ export function registerIpc() {
           let execRes: QueryResult | undefined
           for (const stmt of statements) {
             event.sender.send('ai:step', {
-              type: 'status', phase: 'tool', text: '批量操作已确认执行', status: 'done',
-              data: { tool: 'propose_table_action', sql: stmt, confirmed: true, result: 'SQL 见详情' }, time: Date.now()
+              type: 'status', phase: 'tool', text: trIpc('批量操作已确认执行', 'Batch operation confirmed'), status: 'done',
+              data: { tool: 'propose_table_action', sql: stmt, confirmed: true, result: trIpc('SQL 见详情', 'See details for SQL') }, time: Date.now()
             } as AgentStep)
             const { result: r, executedSqls: actual } = await executeWriteSql(connId, stmt, signal)
             executedSqls.push(...actual)
@@ -718,7 +771,7 @@ export function registerIpc() {
             role: 'tool',
             tool_call_id: conv.pendingToolCallId,
             name: 'propose_table_action',
-            content: `批量操作已执行，共 ${executedSqls.length} 条语句。`
+            content: trIpc(`批量操作已执行，共 ${executedSqls.length} 条语句。`, `Batch operation executed: ${executedSqls.length} statement(s).`)
           })
           conv.pendingToolCallId = undefined
           const followUp = await continueConversation({
@@ -730,7 +783,8 @@ export function registerIpc() {
             signal,
             dbType: normalizeType(dbType),
             cacheNamespace: connId,
-            contextWindow: contextWindow ?? activeContextWindow()
+            contextWindow: contextWindow ?? activeContextWindow(),
+            locale
           })
           if (followUp.pendingAction) conv.pendingToolCallId = followUp.pendingToolCallId
           return ok({
@@ -746,7 +800,7 @@ export function registerIpc() {
           })
         } catch (e: any) {
           if (aborted || e?.name === 'AbortError' || /已被手动停止/.test(e?.message ?? '')) {
-            return fail('批量操作已被手动停止')
+            return fail(trIpc('批量操作已被手动停止', 'Batch operation stopped manually'))
           }
           throw e
         } finally {
@@ -773,7 +827,7 @@ export function registerIpc() {
   // 清空指定连接的模型调用缓存：清空对话后，同一请求应重新调用大模型
   ipcMain.handle('ai:clearCache', async (_e, connId: string) => {
     try {
-      if (!connId) return fail('缺少连接标识')
+      if (!connId) return fail(trIpc('缺少连接标识', 'Missing connection id'))
       sharedLlmCache().clearNamespace(connId)
       return ok(true)
     } catch (e: any) {
@@ -866,14 +920,23 @@ export function registerIpc() {
       sql: string,
       error: string,
       llm: LLMOptions,
-      dbType?: DbType
+      dbType?: DbType,
+      uiLocale?: string
     ) => {
       try {
         const effectiveLlm = withMaxOutput(llm)
         const type = normalizeType(dbType)
         const label = DB_TYPE_META[type]?.label || 'MySQL'
+        // 错误分析属于 AI 输出，必须跟随界面语言：此前这里完全没有 locale，
+        // 英文界面下分析结果仍是中文，与「AI 回复语言跟随界面」的契约不一致。
+        const loc: 'zh-CN' | 'en' = uiLocale === 'en' ? 'en' : 'zh-CN'
+        if (uiLocale) ipcLocale = loc
         const kindLabel =
-          DB_TYPE_META[type]?.sql === false ? (type === 'redis' ? 'Redis 命令' : 'MongoDB 查询') : 'SQL'
+          DB_TYPE_META[type]?.sql === false
+            ? type === 'redis'
+              ? (loc === 'en' ? 'Redis command' : 'Redis 命令')
+              : (loc === 'en' ? 'MongoDB query' : 'MongoDB 查询')
+            : 'SQL'
         const sqlType = isSqlType(type)
 
         // 1) 真实表清单（无条件查询；不再依赖错误信息类型）
@@ -934,41 +997,60 @@ export function registerIpc() {
 
         // 4) 确定性静态诊断：关键字拼写 / 表名 / 字段名一次性全部核对，
         //    生成「事实清单」作为硬约束，而不是把原始结构丢给模型自行判断。
-        const diagnosis = sqlType ? diagnoseSql({ sql, error, realTables, schemas }) : null
+        const diagnosis = sqlType ? diagnoseSql({ sql, error, realTables, schemas, locale: loc }) : null
 
         const tableHint = realTables.length
-          ? `\n数据库中真实存在的表（共 ${realTables.length} 个，供核对表名）：\n${realTables.join(', ')}`
+          ? loc === 'en'
+            ? `\nTables that actually exist in the database (${realTables.length} total, for verifying table names):\n${realTables.join(', ')}`
+            : `\n数据库中真实存在的表（共 ${realTables.length} 个，供核对表名）：\n${realTables.join(', ')}`
           : ''
         const similarHint = similarTables.length
-          ? `\n检测到对象 "${targetTable}" 不存在，数据库中与之最相似的为：${similarTables.join('、')}。` +
-            '请在回答中明确提示“您可能想查询的是 <相似名称>”，并基于该相似对象给出修正后的示例。'
+          ? loc === 'en'
+            ? `\nThe object "${targetTable}" does not exist. The closest matches in the database are: ${similarTables.join(', ')}. ` +
+              'In your answer, explicitly state "You may want to query <similar name>" and give a corrected example based on that object.'
+            : `\n检测到对象 "${targetTable}" 不存在，数据库中与之最相似的为：${similarTables.join('、')}。` +
+              '请在回答中明确提示“您可能想查询的是 <相似名称>”，并基于该相似对象给出修正后的示例。'
           : ''
         const factsHint = diagnosis ? '\n\n' + diagnosis.facts : ''
 
         const prompt =
-          `你是一个 ${label} 数据库专家。下面一条${kindLabel}在 ${label} 中执行时报错，请按以下结构用中文回答：\n` +
-          '1）核对结果：逐项列出关键字拼写、表名、字段名是否正确（一项都不能漏）；\n' +
-          '2）错误原因与修改建议：把所有问题一次性讲清，不要只修第一处；若为“表/对象不存在”类错误，请指出真实存在的相似名称；\n' +
-          `3）修正后的 SQL：只给一个用代码块包裹的完整语句（${quoteHint(type)}），必须同时修好上面全部问题且能直接执行。\n` +
-          '回答要直接、可操作。严禁臆造不存在的表、字段或关键字；若无法确定用户想查哪个字段，改用 SELECT * 或最贴近的真实字段。' +
-          tableHint +
-          similarHint +
-          factsHint +
-          `\n\n${kindLabel}：\n${sql}\n\n错误信息：\n${error}`
+          loc === 'en'
+            ? `You are a ${label} database expert. The ${kindLabel} below failed in ${label}. Answer in English using this structure:\n` +
+              '1) Verification: list item by item whether keywords, table names, and column names are correct (do not skip any);\n' +
+              '2) Root cause and fixes: explain every problem at once, not just the first one; for "table/object does not exist" errors, point out the closest real name;\n' +
+              `3) Corrected SQL: give exactly one complete statement wrapped in a code block (${quoteHint(type)}), fixing all issues above and runnable directly.\n` +
+              'Be direct and actionable. Never invent tables, columns, or keywords; if the intended column is unclear, use SELECT * or the closest real column.' +
+              tableHint +
+              similarHint +
+              factsHint +
+              `\n\n${kindLabel}:\n${sql}\n\nError message:\n${error}`
+            : `你是一个 ${label} 数据库专家。下面一条${kindLabel}在 ${label} 中执行时报错，请按以下结构用中文回答：\n` +
+              '1）核对结果：逐项列出关键字拼写、表名、字段名是否正确（一项都不能漏）；\n' +
+              '2）错误原因与修改建议：把所有问题一次性讲清，不要只修第一处；若为“表/对象不存在”类错误，请指出真实存在的相似名称；\n' +
+              `3）修正后的 SQL：只给一个用代码块包裹的完整语句（${quoteHint(type)}），必须同时修好上面全部问题且能直接执行。\n` +
+              '回答要直接、可操作。严禁臆造不存在的表、字段或关键字；若无法确定用户想查哪个字段，改用 SELECT * 或最贴近的真实字段。' +
+              tableHint +
+              similarHint +
+              factsHint +
+              `\n\n${kindLabel}：\n${sql}\n\n错误信息：\n${error}`
         // 登记取消句柄：报错分析期间同样支持「停止」
         const controller = beginExecution(connId)
         // 与 Agent 一致的阶段展示：等待模型响应 → 深度思考/思考 → 模型响应
         const progress = createLlmProgress('explain-error-llm', (step) =>
           event.sender.send('ai:step', step)
-        )
+        , loc)
         progress.pushPhase('waiting')
         try {
           const systemMsg: ChatMessage = {
             role: 'system',
             content:
-              `你是资深 ${label} 专家，擅长一次性诊断并修好${kindLabel}里的全部错误。` +
-              '回答简洁、可直接操作；严禁臆造表名、字段名或关键字；' +
-              '修正 SQL 必须同时解决所有已列出的问题，且能直接执行成功。'
+              loc === 'en'
+                ? `You are a senior ${label} expert who diagnoses and fixes every error in the ${kindLabel} in one pass. ` +
+                  'Answer concisely and actionably; never invent table names, column names, or keywords; ' +
+                  'the corrected SQL must resolve all listed issues and run successfully.'
+                : `你是资深 ${label} 专家，擅长一次性诊断并修好${kindLabel}里的全部错误。` +
+                  '回答简洁、可直接操作；严禁臆造表名、字段名或关键字；' +
+                  '修正 SQL 必须同时解决所有已列出的问题，且能直接执行成功。'
           }
           const messages: ChatMessage[] = [systemMsg, { role: 'user', content: prompt }]
           const first = await withAbort(controller.signal, () =>
@@ -986,12 +1068,12 @@ export function registerIpc() {
           if (first.fromCache) {
             event.sender.send('ai:step', {
               type: 'info',
-              text: '缓存命中，跳过模型调用',
+              text: trIpc('缓存命中，跳过模型调用', 'Cache hit, skipped model call'),
               time: Date.now()
             } as AgentStep)
           }
           const completion = first.completion
-          let answer = completion.content || '（模型未返回分析内容）'
+          let answer = completion.content || trIpc('（模型未返回分析内容）', '(the model returned no analysis)')
 
           // 二次复核：模型给出的「修正后 SQL」再跑一次确定性诊断。
           // 若仍引用了不存在的表/字段或还有关键字拼错，自动回灌让模型重写一次，
@@ -1003,14 +1085,20 @@ export function registerIpc() {
                 sql: suggested,
                 error: '',
                 realTables,
-                schemas
+                schemas,
+                locale: loc
               })
               if (recheck.hasIssues) {
                 const fixPrompt =
-                  `你上一条回答里「修正后的 SQL」经程序复核仍存在以下问题，请重写一版：\n\n` +
-                  recheck.facts +
-                  '\n\n请按 1）核对结果 2）错误原因与修改建议 3）修正后的 SQL 的完整结构重新输出，' +
-                  '第 3 项仍只给一个代码块，并确保这条 SQL 能直接执行成功。'
+                  loc === 'en'
+                    ? `Your previous "Corrected SQL" still has the following problems after programmatic review. Rewrite it:\n\n` +
+                      recheck.facts +
+                      '\n\nOutput the full structure again: 1) Verification 2) Root cause and fixes 3) Corrected SQL, ' +
+                      'where item 3 is still exactly one code block, and make sure the SQL runs successfully.'
+                    : `你上一条回答里「修正后的 SQL」经程序复核仍存在以下问题，请重写一版：\n\n` +
+                      recheck.facts +
+                      '\n\n请按 1）核对结果 2）错误原因与修改建议 3）修正后的 SQL 的完整结构重新输出，' +
+                      '第 3 项仍只给一个代码块，并确保这条 SQL 能直接执行成功。'
                 const retryMessages: ChatMessage[] = [
                   ...messages,
                   { role: 'assistant', content: answer },
@@ -1030,7 +1118,7 @@ export function registerIpc() {
                 if (retry.fromCache) {
                   event.sender.send('ai:step', {
                     type: 'info',
-                    text: '缓存命中，跳过模型调用',
+                    text: trIpc('缓存命中，跳过模型调用', 'Cache hit, skipped model call'),
                     time: Date.now()
                   } as AgentStep)
                 }
@@ -1045,7 +1133,7 @@ export function registerIpc() {
         }
       } catch (e: any) {
         if (e?.name === 'AbortError' || /已被手动停止/.test(e?.message ?? '')) {
-          return fail('错误分析已被手动停止')
+          return fail(trIpc('错误分析已被手动停止', 'Error analysis stopped manually'))
         }
         return fail(e?.message ?? String(e))
       }
@@ -1132,15 +1220,15 @@ export function registerIpc() {
       defaultFilename: string
     ) => {
       try {
-        if (typeof content !== 'string') return fail('没有可保存的内容')
+        if (typeof content !== 'string') return fail(trIpc('没有可保存的内容', 'Nothing to save'))
         const win = BrowserWindow.fromWebContents(event.sender)
         const result = await dialog.showSaveDialog(win!, {
-          title: '保存 SQL 文件',
+          title: trIpc('保存 SQL 文件', 'Save SQL file'),
           defaultPath: defaultFilename || 'export.sql',
           filters: [
-            { name: 'SQL 文件', extensions: ['sql'] },
-            { name: '文本文件', extensions: ['txt'] },
-            { name: '所有文件', extensions: ['*'] }
+            { name: trIpc('SQL 文件', 'SQL file'), extensions: ['sql'] },
+            { name: trIpc('文本文件', 'Text file'), extensions: ['txt'] },
+            { name: trIpc('所有文件', 'All files'), extensions: ['*'] }
           ]
         })
         if (result.canceled || !result.filePath) return ok({ saved: false })
@@ -1162,15 +1250,15 @@ export function registerIpc() {
       defaultFilename?: string
     ) => {
       try {
-        if (!Array.isArray(rows) || !rows.length) return fail('没有可导出的数据')
+        if (!Array.isArray(rows) || !rows.length) return fail(trIpc('没有可导出的数据', 'No data to export'))
         if (!Array.isArray(columns)) columns = []
         const win = BrowserWindow.fromWebContents(event.sender)
         const result = await dialog.showSaveDialog(win!, {
-          title: '导出 Excel',
+          title: trIpc('导出 Excel', 'Export Excel'),
           defaultPath: defaultFilename || excelFilename(),
           filters: [
-            { name: 'Excel 工作簿', extensions: ['xlsx'] },
-            { name: '所有文件', extensions: ['*'] }
+            { name: trIpc('Excel 工作簿', 'Excel workbook'), extensions: ['xlsx'] },
+            { name: trIpc('所有文件', 'All files'), extensions: ['*'] }
           ]
         })
         if (result.canceled || !result.filePath) return ok({ saved: false })
@@ -1186,8 +1274,8 @@ export function registerIpc() {
   // 用系统默认应用打开本地文件（转存 SQL 保存后的「打开」）
   ipcMain.handle('app:openPath', async (_e, filePath: string) => {
     try {
-      if (typeof filePath !== 'string' || !filePath) return fail('文件路径无效')
-      if (!fsSync.existsSync(filePath)) return fail('文件不存在或已被移动')
+      if (typeof filePath !== 'string' || !filePath) return fail(trIpc('文件路径无效', 'Invalid file path'))
+      if (!fsSync.existsSync(filePath)) return fail(trIpc('文件不存在或已被移动', 'File not found or has been moved'))
       const { shell } = await import('electron')
       await shell.openPath(filePath)
       return ok({ opened: true, path: filePath })
@@ -1260,11 +1348,11 @@ export function registerIpc() {
   // 刷新单个 WorkBuddy 账号目录：只重建该账号的组，不影响其它目录与账号
   ipcMain.handle('ai:refreshWorkbuddyAccount', async (_e, accountId: string) => {
     try {
-      if (!accountId) return fail('缺少账号标识')
+      if (!accountId) return fail(trIpc('缺少账号标识', 'Missing account id'))
       const creds = (await discoverCredentials()).filter((c) => c.accessToken)
       const cred = creds.find((c) => c.accountId === accountId)
-      if (!cred) return fail('未找到该 WorkBuddy 账号的凭据，请先在 DSH 的 WorkBuddy 插件里登录')
-      if (isExpired(cred)) return fail('该 WorkBuddy 凭据已过期，请在 WorkBuddy 重新登录后再刷新')
+      if (!cred) return fail(trIpc('未找到该 WorkBuddy 账号的凭据，请先在 DSH 的 WorkBuddy 插件里登录', 'No credentials found for this WorkBuddy account; please sign in via the DSH WorkBuddy plugin first'))
+      if (isExpired(cred)) return fail(trIpc('该 WorkBuddy 凭据已过期，请在 WorkBuddy 重新登录后再刷新', 'WorkBuddy credentials expired; please sign in again before refreshing'))
       const models = await fetchWorkbuddyModels(cred)
       const name = workbuddyGroupName(cred.nickname, creds.length > 1)
       const baseURL = chatBaseOf(cred.domain)
@@ -1292,11 +1380,11 @@ export function registerIpc() {
   // 读取某账号的积分余量（目录悬停时按需拉取）
   ipcMain.handle('ai:workbuddyCredits', async (_e, accountId: string) => {
     try {
-      if (!accountId) return fail('缺少账号标识')
+      if (!accountId) return fail(trIpc('缺少账号标识', 'Missing account id'))
       const creds = (await discoverCredentials()).filter((c) => c.accessToken)
       const cred = creds.find((c) => c.accountId === accountId)
-      if (!cred) return fail('未找到该 WorkBuddy 账号的凭据，请先在 DSH 的 WorkBuddy 插件里登录')
-      if (isExpired(cred)) return fail('该 WorkBuddy 凭据已过期，请在 WorkBuddy 重新登录后再查询积分')
+      if (!cred) return fail(trIpc('未找到该 WorkBuddy 账号的凭据，请先在 DSH 的 WorkBuddy 插件里登录', 'No credentials found for this WorkBuddy account; please sign in via the DSH WorkBuddy plugin first'))
+      if (isExpired(cred)) return fail(trIpc('该 WorkBuddy 凭据已过期，请在 WorkBuddy 重新登录后再查询积分', 'WorkBuddy credentials expired; please sign in again before querying credits'))
       const credits = await fetchWorkbuddyCredits(cred)
       return ok({
         accountId: cred.accountId,
@@ -1315,7 +1403,7 @@ export function registerIpc() {
   ipcMain.handle('ai:setActiveModel', async (_e, modelId: string) => {
     try {
       const cfg = loadAiConfig()
-      if (!cfg.models.some((m) => m.id === modelId)) return fail('模型不存在')
+      if (!cfg.models.some((m) => m.id === modelId)) return fail(trIpc('模型不存在', 'Model not found'))
       cfg.activeId = modelId
       saveAiConfig(cfg)
       return ok(true)
@@ -1325,17 +1413,27 @@ export function registerIpc() {
   })
 
   // 测试某个大模型配置是否可用（发起一次最小对话）
-  ipcMain.handle('ai:testModel', async (_e, llm: LLMOptions) => {
+  ipcMain.handle('ai:testModel', async (_e, llm: LLMOptions, uiLocale?: string) => {
     try {
+      const loc = uiLocale === 'en' ? 'en' : 'zh-CN'
       // 强制走流式：WorkBuddy 等部分上游拒绝非流式请求（返回 code 11101）。
+      // 提示词随界面语言走：英文界面下回显也必须英文，否则模型可能用中文应答。
       const completion = await chatWithTools(
         withMaxOutput(llm),
-        [{ role: 'user', content: 'ping' }],
+        [
+          {
+            role: 'user',
+            content:
+              loc === 'en'
+                ? 'Reply with exactly this text and nothing else: Connection OK'
+                : '请只回复这四个字，不要输出其它内容：连接正常'
+          }
+        ],
         [],
         { onDelta: () => {} }
       )
       const text = (completion.content || '').trim()
-      return ok({ ok: true, message: text ? `连接成功：${text.slice(0, 40)}` : '连接成功' })
+      return ok({ ok: true, message: text ? trIpc('连接成功：', 'Connected: ') + text.slice(0, 40) : trIpc('连接成功', 'Connected') })
     } catch (e: any) {
       return fail(e?.message ?? String(e))
     }
