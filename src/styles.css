@@ -4773,9 +4773,15 @@ body.resizing-column * {
 /* 表头筛选条（Navicat 风格条件栏） */
 .filter-bar {
   flex: none;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--sb-line);
+  margin: 8px 12px 0;
+  padding: 8px 12px 10px;
+  /* 独立的筛选面板：整圈边框 + 圆角，和下方刷新行、数据表格明确分开 */
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
   background: var(--bg2, var(--bg));
+  position: relative;
+  z-index: 3;
 }
 .filter-bar-head {
   display: flex;

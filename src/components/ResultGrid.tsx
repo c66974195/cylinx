@@ -530,46 +530,6 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
       {bannerErr ? (
         <div className="result-error-banner">⚠ 错误：{bannerErr}{resultStale ? t('（已保留上一结果）') : ''}</div>
       ) : null}
-      <div className="result-meta">
-        {running ? (
-          <span className="result-refresh loading">{t('刷新中…')}</span>
-        ) : resultSql ? (
-          <button
-            className="btn ghost tiny result-refresh"
-            title={t('重新执行当前查询，刷新表格数据（删除数据后可点击同步）')}
-            onMouseDown={keepFocus}
-            onClick={() => void refreshResult()}
-          >{t('↻ 刷新')}</button>
-        ) : null}
-        <span className="muted small">
-          {totalText}
-        </span>
-        {resultStale ? <span className="result-stale-tag" title={t('当前展示的是失败前保留的上一结果')}>{t('已失效')}</span> : null}
-        {gridEditable || sort || frozenLeft.length || frozenRight.length || (result.hasResult && rows.length > 0) ? (
-          <span className="grid-edit-bar">
-            {result.hasResult && rows.length > 0 ? (
-              <button className="pager-btn" onMouseDown={keepFocus} onClick={() => void copyResult()} title={paged && totalPages > 1 ? t('复制当前页数据（含表头，可直接粘贴到 Excel）') : t('复制当前结果集（含表头，可直接粘贴到 Excel）')}>
-                {copied ? t('✓ 已复制') : paged && totalPages > 1 ? t('⧉ 复制当前页') : t('⧉ 复制')}
-              </button>
-            ) : null}
-            {gridEditable && !editable?.saving ? (
-              <button className="pager-btn" onMouseDown={keepFocus} onClick={addEditableRow} title={t('在最后一行下方新增数据行')}>{t('＋ 新增行')}</button>
-            ) : null}
-            {sort ? (
-              <button className="sort-clear-btn" onMouseDown={keepFocus} onClick={() => void setSort(null)} title={t('取消当前列排序')}>{t('⇅ 取消排序')}</button>
-            ) : null}
-            {frozenLeft.length || frozenRight.length ? (
-              <button className="sort-clear-btn" onMouseDown={keepFocus} onClick={doUnfreeze} title={t('取消所有冻结列')}>{t('⊘ 取消冻结')}</button>
-            ) : null}
-            {gridEditable && !editable?.saving && selected.length > 0 ? (
-              <button className="pager-btn" onMouseDown={keepFocus} onClick={doDelete} title={t('删除勾选的行')}>✕ 删除（{selected.length}）</button>
-            ) : null}
-            {gridEditable && !editable?.saving && hasRowChanges ? (
-              <button className="pager-btn" onMouseDown={keepFocus} onClick={() => void discardEdits()} title={t('放弃所有新增、修改并重新查询当前页')}>{t('↺ 放弃更改')}</button>
-            ) : null}
-          </span>
-        ) : null}
-      </div>
       {/* 表头筛选条（Navicat 风格）：展示/编辑筛选条件，条件由主进程注入 WHERE */}
       {isSqlConn(activeConn) && (filterOpen || filters.length) ? (
         <div className="filter-bar">
@@ -690,6 +650,46 @@ export function ResultGrid({ loading = false, error: tabError = null }: {
         </div>
       ) : null}
 
+      <div className="result-meta">
+        {running ? (
+          <span className="result-refresh loading">{t('刷新中…')}</span>
+        ) : resultSql ? (
+          <button
+            className="btn ghost tiny result-refresh"
+            title={t('重新执行当前查询，刷新表格数据（删除数据后可点击同步）')}
+            onMouseDown={keepFocus}
+            onClick={() => void refreshResult()}
+          >{t('↻ 刷新')}</button>
+        ) : null}
+        <span className="muted small">
+          {totalText}
+        </span>
+        {resultStale ? <span className="result-stale-tag" title={t('当前展示的是失败前保留的上一结果')}>{t('已失效')}</span> : null}
+        {gridEditable || sort || frozenLeft.length || frozenRight.length || (result.hasResult && rows.length > 0) ? (
+          <span className="grid-edit-bar">
+            {result.hasResult && rows.length > 0 ? (
+              <button className="pager-btn" onMouseDown={keepFocus} onClick={() => void copyResult()} title={paged && totalPages > 1 ? t('复制当前页数据（含表头，可直接粘贴到 Excel）') : t('复制当前结果集（含表头，可直接粘贴到 Excel）')}>
+                {copied ? t('✓ 已复制') : paged && totalPages > 1 ? t('⧉ 复制当前页') : t('⧉ 复制')}
+              </button>
+            ) : null}
+            {gridEditable && !editable?.saving ? (
+              <button className="pager-btn" onMouseDown={keepFocus} onClick={addEditableRow} title={t('在最后一行下方新增数据行')}>{t('＋ 新增行')}</button>
+            ) : null}
+            {sort ? (
+              <button className="sort-clear-btn" onMouseDown={keepFocus} onClick={() => void setSort(null)} title={t('取消当前列排序')}>{t('⇅ 取消排序')}</button>
+            ) : null}
+            {frozenLeft.length || frozenRight.length ? (
+              <button className="sort-clear-btn" onMouseDown={keepFocus} onClick={doUnfreeze} title={t('取消所有冻结列')}>{t('⊘ 取消冻结')}</button>
+            ) : null}
+            {gridEditable && !editable?.saving && selected.length > 0 ? (
+              <button className="pager-btn" onMouseDown={keepFocus} onClick={doDelete} title={t('删除勾选的行')}>✕ 删除（{selected.length}）</button>
+            ) : null}
+            {gridEditable && !editable?.saving && hasRowChanges ? (
+              <button className="pager-btn" onMouseDown={keepFocus} onClick={() => void discardEdits()} title={t('放弃所有新增、修改并重新查询当前页')}>{t('↺ 放弃更改')}</button>
+            ) : null}
+          </span>
+        ) : null}
+      </div>
       <div className="grid-scroll">
         <table className="grid">
           <thead>
