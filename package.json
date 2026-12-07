@@ -1,6 +1,6 @@
 {
   "name": "cylinx",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Cylinx：Navicat 风格 AI 数据库可视化管理工具（Electron + 多数据库 + AI Agent，macOS / Windows 双平台）",
   "main": "dist-electron/main.js",
   "author": "wigo",

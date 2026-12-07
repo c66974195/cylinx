@@ -2,6 +2,37 @@
 
 # Changelog
 
+## v0.2.1 (2026-12-07)
+
+### Added and Improved
+
+- **Column filtering in the data grid**: filter result rows by column; the filter panel moved above the refresh row and now has a border.
+- **Result tabs reuse by table set**: queries on the same batch of tables no longer open duplicate tabs.
+
+### Fixed
+
+- Fixed the editor still showing the old statement after a corrected SQL was written back to the result tab (the write-back patch omitted the `sql` field).
+- Fixed MySQL pool dead connections causing `Can't add new command when connection is in closed state`.
+- Fixed only one WorkBuddy account being listed when several are signed in: the DSH vault directory was skipped entirely by the filename whitelist, and credential dedup preferred an expired backup that had `lastRefreshTime` over a valid copy without it, so the account was wrongly treated as expired and hidden.
+
+### Downloads
+
+| Platform | File | Download |
+| :--- | :--- | :--- |
+| macOS Apple Silicon | `Cylinx-0.2.1-arm64.dmg` | [GitHub](https://github.com/c66974195/cylinx/releases/tag/v0.2.1) | [Quark](https://pan.quark.cn/s/6a00b1a4e84e452888c2e5cba1467036) |
+| macOS Intel | `Cylinx-0.2.1-x64.dmg` | [GitHub](https://github.com/c66974195/cylinx/releases/tag/v0.2.1) | [Quark](https://pan.quark.cn/s/e19bd319225f4f438ce652e02108ec5e) |
+| Windows x64 | `Cylinx-0.2.1-win-x64-Setup.exe` | [GitHub](https://github.com/c66974195/cylinx/releases/tag/v0.2.1) | [Quark](https://pan.quark.cn/s/5fd964f79114443fa3cd7eb56eb49ee7) |
+
+> This release was not mirrored to Gitee. Gitee / Quark downloads for v0.2.0 and earlier still work.
+
+### Checksums (SHA-256)
+
+| File | SHA-256 |
+| :--- | :--- |
+| `Cylinx-0.2.1-arm64.dmg` | `58efade0299b71429a22d7fc40ecf8e4a61066d6281651d8b6f3f1647199a839` |
+| `Cylinx-0.2.1-x64.dmg` | `bf064d502774b765e2cfc19260bc6b3f06ad96121c2691c421ae62a6f19ab8e7` |
+| `Cylinx-0.2.1-win-x64-Setup.exe` | `ffe640803c19e5ed4d09172c253466d644280497e1a91c0347f0d5b7bc27084e` |
+
 ## v0.2.0 (2026-12-03)
 
 ### Added and Improved
