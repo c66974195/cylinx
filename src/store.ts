@@ -12,6 +12,7 @@ import {
   type MatchedColumn
 } from '../electron/rowEdit'
 import { extractReferencedTables } from '../electron/sqlDiagnose'
+import { tableSignature } from '../electron/tableSignature'
 import { splitSqlStatements } from '../electron/sqlSplit'
 import { validateSqlScript } from '../electron/sqlValidate'
 import type {
@@ -476,6 +477,12 @@ interface State {
   historyVersion: number
   /** AI 错误分析（含建议 SQL，可“立即执行”） */
   aiErrorAnalysis: AiErrorAnalysis | null
+  /**
+   * 当前 AI 任务是「数据展示区标签改 SQL 后重跑失败」触发的纠错任务时，
+   * 记录被纠错的结果标签 id；用户确认修正 SQL 后把结果【就地】写回该标签。
+   * 非纠错任务为 null。不持久化（仅本轮运行态）。
+   */
+  aiRerunTabId: string | null
   /** AI 正在分析 SQL 错误：执行按钮据此显示「执行中」 */
   aiAnalyzingError: boolean
   /** 任务执行期间新提交的待执行任务（当前任务结束后自动依次执行） */
@@ -557,10 +564,23 @@ interface State {
   executeSql: (sql: string, runId?: string, opts?: { tabId?: string }) => Promise<string | null>
   /** 执行 AI 错误分析给出的建议 SQL（“立即执行”按钮） */
   executeAnalyzedSql: () => Promise<void>
+  /**
+   * 数据展示区标签里改 SQL 后执行报错：开一个新的 AI 纠错任务。
+   * 返回 false = 未启动（有任务/待确认操作在途、未配置模型、目标标签已关闭）。
+   */
+  startRerunFix: (tabId: string, badSql: string, errMsg: string) => Promise<boolean>
+  /**
+   * 把纠错重跑的结果【就地】写回触发纠错的结果标签，并切换到该标签。
+   * 不新建标签、不动其它标签。
+   */
+  writeBackRerunResult: (tabId: string, sql: string, d: QueryResult | null) => Promise<void>
   /** 跳到结果集指定页（复用产生当前结果的原始 SQL，走数据库层分页） */
   goToPage: (page: number) => Promise<void>
-  /** 数据展示区：新建一个查询结果标签（每次执行查询产生），返回新标签 id */
-  openResultTab: (sql?: string | null) => string
+  /**
+   * 数据展示区：新建一个查询结果标签（每次执行查询产生），返回新标签 id。
+   * initial 传入首帧结果；调用方应在拿到结果后才创建，失败不留空标签。
+   */
+  openResultTab: (sql?: string | null, initial?: Partial<ResultTab> | null) => string
   /** 数据展示区：局部更新某个结果标签的字段（并发查询各写各的标签） */
   patchResultTab: (id: string, patch: Partial<ResultTab>) => void
   /** 重命名结果标签（空名称保持原名称） */
@@ -862,6 +882,7 @@ export const useStore = create<State>((set, get) => ({
   aiTotalCalls: 0,
   historyVersion: 0,
   aiErrorAnalysis: null,
+  aiRerunTabId: null,
   aiAnalyzingError: false,
   aiTaskQueue: [],
   showConnModal: false,
@@ -1231,6 +1252,8 @@ export const useStore = create<State>((set, get) => ({
       aiData: null,
       aiError: null,
       aiErrorAnalysis: null,
+      // 用户新发起的任务不再属于「标签改 SQL 报错」的纠错上下文，清掉目标标签指针
+      aiRerunTabId: null,
       // 保留上一个任务的 SQL：下一任务若说"删除刚刚插入的数据"需要用它定位
       aiUsage: null,
       aiFinishedAt: null,
@@ -1327,34 +1350,31 @@ export const useStore = create<State>((set, get) => ({
       const hashComments = conn.type === 'mysql'
       const v = validateSqlScript(t, { hashComments })
       if (!v.ok) {
+        // 校验失败同样不碰右侧：不新建标签、不写 resultError / 错误横幅
         set({ aiError: v.error, aiSuccess: false, aiFinishedAt: Date.now() })
         push({ type: 'warn', text: tr('SQL 校验未通过：') + v.error })
-        // 就地重跑：不新建标签，保留该标签旧结果并叠加错误
-        if (opts.tabId) {
-          const old = get().resultTabs.find((x) => x.id === opts.tabId)
-          get().patchResultTab(opts.tabId, { resultError: v.error })
-          if (get().activeResultTabId === opts.tabId) {
-            set({
-              result: old?.result ?? null,
-              resultError: v.error,
-              resultBannerError: v.error,
-              resultStale: true
-            })
-          }
-        }
         return null
       }
     }
 
-    // 2) 校验通过后创建结果标签（查询期间各标签独立，支持并发）
-    //    记录上一活动标签：执行失败时把它的结果保留到新标签，避免结果区被清空
+    // 2) 发起查询。结果标签【延迟到成功时】才创建：
+    //    失败不留空标签、不写 resultError，右侧已有数据一个字节都不动。
     //    opts.tabId：就地重跑指定标签（数据展示区修改 SQL 后重新执行）
-    const prevTabId = opts.tabId ?? get().activeResultTabId
-    const prevTab = prevTabId ? get().resultTabs.find((x) => x.id === prevTabId) : null
-    const tabId = opts.tabId ?? get().openResultTab(t)
-    get().patchResultTab(tabId, { running: true })
+    //    标签复用：本次 SQL 涉及的表与当前活动标签完全一致时，结果写进那个标签，
+    //    不再新建（同一批表反复查询始终只占一个标签）。活动标签正在执行时不复用，
+    //    避免并发语句互相覆盖。
+    const activeTab = get().resultTabs.find((x) => x.id === get().activeResultTabId)
+    const sig = tableSignature(t)
+    const reuseTabId =
+      opts.tabId ??
+      (activeTab && !activeTab.running && !!sig && sig === tableSignature(activeTab.resultSql ?? activeTab.sql)
+        ? activeTab.id
+        : null)
+    let tabId: string | null = reuseTabId
+    // 复用标签：先标记执行中，让表格显示「数据查询中…」（失败时在 finally 清除）
+    if (reuseTabId) get().patchResultTab(reuseTabId, { running: true })
     set({ aiError: null, aiSuccess: false, chatScrollLocked: true })
-    const isActive = () => get().activeResultTabId === tabId
+    const isActive = () => !!tabId && get().activeResultTabId === tabId
     try {
       const res = await api.db.queryPaged(conn.id, t, 1, get().pageSize, null, null)
       if (executionStopped) return tabId
@@ -1364,7 +1384,7 @@ export const useStore = create<State>((set, get) => ({
       const total_ = d.total ?? d.rows.length
       const totalPages_ = d.totalPages ?? 1
       const paged_ = d.paged ?? false
-      get().patchResultTab(tabId, {
+      const patch: Partial<ResultTab> = {
         running: false,
         result: d,
         resultError: null,
@@ -1375,7 +1395,10 @@ export const useStore = create<State>((set, get) => ({
         paged: paged_,
         sort: null,
         filters: []
-      })
+      }
+      // 成功才落标签：复用当前活动标签（表相同）或就地重跑只更新原标签，其余新建
+      if (reuseTabId) get().patchResultTab(reuseTabId, { ...patch, sql: t })
+      else tabId = get().openResultTab(t, patch)
       // 只有当前活动标签才同步到全局镜像，避免并发时互相覆盖
       if (isActive()) {
         set({
@@ -1408,28 +1431,22 @@ export const useStore = create<State>((set, get) => ({
         : `${tr('执行成功，影响行数：{n} · {ms}ms', { n: d.affectedRows ?? 0, ms: d.durationMs })}`
       push({ type: 'result', text: summary })
     } catch (e: any) {
-      if (executionStopped) return tabId
+      if (executionStopped) return null
       const errMsg = e?.message ?? String(e)
-      // 保留上一结果：新标签暂无数据时沿用上一活动标签的结果与 SQL，并标记失效
-      get().patchResultTab(tabId, {
-        running: false,
-        result: prevTab?.result ?? null,
-        resultError: errMsg,
-        resultSql: prevTab?.resultSql ?? null
-      })
-      if (isActive()) {
-        set({
-          result: prevTab?.result ?? null,
-          resultError: errMsg,
-          resultBannerError: errMsg,
-          resultStale: true
-        })
-      }
+      // 失败不碰右侧：不新建/不改标签、不写 resultError 与错误横幅，旧数据原样保留
       // 失败也记录完成时间，供结果工具条展示
       set({ aiError: errMsg, aiFinishedAt: Date.now(), aiSuccess: false })
       push({ type: 'warn', text: tr('SQL 执行失败：') + errMsg })
-      // 出错时才调用大模型分析（仅分析错误，不分析正常过程/结果）
-      if (hasAiKey(get().aiConfig, get().models)) {
+      // 出错时的后续动作分两种场景：
+      //  a) 数据展示区标签里改 SQL 后重跑失败 → 开一个新的 AI 纠错任务，在对话流里诊断并给出修正 SQL，
+      //     用户确认后由 approveAi / approveAiSelected 把结果【就地】写回触发纠错的那个标签；
+      //  b) 其它直接执行的 SQL 失败 → 只做一次错误分析，附「立即执行」按钮。
+      if (opts.tabId) {
+        const started = await get().startRerunFix(opts.tabId, t, errMsg)
+        if (!started) {
+          push({ type: 'warn', text: tr('AI 纠错任务未能启动：已有任务进行中或未配置大模型') })
+        }
+      } else if (hasAiKey(get().aiConfig, get().models)) {
         // AI 错误分析期间置位：执行按钮显示「执行中」，避免用户重复发起任务
         set({ aiAnalyzingError: true })
         push({ type: 'info', text: tr('正在调用 AI 分析错误原因…') })
@@ -1442,7 +1459,7 @@ export const useStore = create<State>((set, get) => ({
             normalizeDbType(conn.type),
             get().locale
           )
-          if (executionStopped) return tabId
+          if (executionStopped) return null
           if (a.ok && a.data) {
             const extracted = extractSuggestedSql(a.data, t)
             set({
@@ -1455,7 +1472,7 @@ export const useStore = create<State>((set, get) => ({
             })
           }
         } catch (e2: any) {
-          if (executionStopped) return tabId
+          if (executionStopped) return null
           push({ type: 'warn', text: tr('AI 分析失败：') + (e2?.message ?? String(e2)) })
         } finally {
           set({ aiAnalyzingError: false })
@@ -1465,7 +1482,7 @@ export const useStore = create<State>((set, get) => ({
       }
     } finally {
       set({ aiAnalyzingError: false })
-      get().patchResultTab(tabId, { running: false })
+      if (tabId) get().patchResultTab(tabId, { running: false })
       if (executionStopped && !stoppedNotified.has(t)) {
         stoppedNotified.add(t)
         push({ type: 'warn', text: tr('查询已被手动停止') })
@@ -1486,8 +1503,100 @@ export const useStore = create<State>((set, get) => ({
     await get().executeSql(analysis.sql, lastRunId(get().aiSteps))
   },
 
-  /** 数据展示区：新建一个查询结果标签（每次执行查询产生），并清空其结果等待写入 */
-  openResultTab(sql = null) {
+  /**
+   * 数据展示区标签里修改 SQL 后执行报错：开一个新的 AI 纠错任务。
+   * Agent 在对话流中核对表结构、定位原因并给出修正 SQL（用 propose_write 提交），
+   * 用户确认后由 writeBackRerunResult 把结果就地写回触发纠错的那个标签。
+   * @returns false = 未启动（已有任务/待确认操作在途、未配置模型、目标标签已不存在）
+   */
+  async startRerunFix(tabId: string, badSql: string, errMsg: string): Promise<boolean> {
+    const conn = get().activeConn
+    if (!conn) return false
+    // 不打断在途任务，也不覆盖已挂起的待确认写操作
+    if (get().aiRunning || get().aiPending) return false
+    if (!hasAiKey(get().aiConfig, get().models)) {
+      set({
+        aiError: tr('请先在「配置模型」中添加并选择一个可用的大模型'),
+        showModelModal: true
+      })
+      return false
+    }
+    if (!get().resultTabs.some((x) => x.id === tabId)) return false
+
+    const runId = newRunId()
+    const prompt =
+      `${tr('用户在「数据展示区」的某个结果标签中修改了 SQL 并重新执行，执行失败。请诊断原因，并给出一条能达成同一查询意图的修正 SQL。')}\n\n` +
+      `${tr('原 SQL：')}\n${badSql.trim()}\n\n` +
+      `${tr('错误信息：')}\n${errMsg}\n\n` +
+      `${tr('要求：1) 先用 list_tables / describe_table / sample_rows / execute_readonly_sql 核对相关表结构与字段，不要凭猜测下结论；2) 只保留一条语句，且保持用户的查询意图不变；3) 最后必须调用 propose_write 提交这条修正 SQL，并在 explanation 里说明修正点，等待用户确认；4) 用户确认后系统会把它写回当前结果标签，在此之前不要假设已经执行成功。')}`
+
+    set((s) => ({
+      aiSteps: [...s.aiSteps, { type: 'user', text: tr('修正当前结果标签的 SQL（原语句执行失败）'), runId }]
+    }))
+    set({
+      aiAnswer: '',
+      aiConfirmedSqls: [],
+      aiSuccess: false,
+      aiPending: null,
+      aiData: null,
+      aiError: null,
+      aiErrorAnalysis: null,
+      aiUsage: null,
+      aiFinishedAt: null,
+      aiCacheHits: 0,
+      aiTotalCalls: 0,
+      aiRerunTabId: tabId
+    })
+    await get().runAgentTask(prompt, runId)
+    return true
+  },
+
+  /**
+   * 纠错重跑的落地：把用户确认后实际执行的修正 SQL 结果【就地】写回触发纠错的结果标签，
+   * 并切换到该标签、同步全局镜像。不新建标签、不动其它标签。
+   */
+  async writeBackRerunResult(tabId: string, sql: string, d: QueryResult | null) {
+    if (!tabId || !get().resultTabs.some((x) => x.id === tabId)) return
+    const n = Array.isArray(d?.rows) ? d.rows.length : 0
+    get().patchResultTab(tabId, {
+      running: false,
+      result: d,
+      resultError: null,
+      resultSql: sql,
+      page: 1,
+      total: n,
+      totalPages: 1,
+      paged: false,
+      sort: null,
+      filters: []
+    })
+    set({
+      activeResultTabId: tabId,
+      result: d,
+      resultSql: sql,
+      resultError: null,
+      resultBannerError: null,
+      resultStale: false,
+      page: 1,
+      total: n,
+      totalPages: 1,
+      paged: false,
+      sort: null,
+      filters: [],
+      aiLastSql: sql,
+      recentSqls: upsertRecentSql(get().recentSqls, sql),
+      aiSuccess: true
+    })
+    if (d?.hasResult) set({ aiData: { columns: d.columns, rows: d.rows } })
+    await get().syncEditable()
+  },
+
+  /**
+   * 数据展示区：新建一个查询结果标签（每次执行查询产生），并清空其结果等待写入。
+   * initial：首帧结果（可选）。调用方必须【拿到结果之后】才创建标签——
+   * 执行失败时不留空标签、不写 resultError，右侧已有数据原样保留。
+   */
+  openResultTab(sql = null, initial: Partial<ResultTab> | null = null) {
     const id = newResultTabId()
     set((s) => {
       // 标签统一命名为「查询 1、查询 2…」，序号单调递增
@@ -1499,17 +1608,18 @@ export const useStore = create<State>((set, get) => ({
         n += 1
         title = tr('查询 {n}', { n })
       }
+      const tab: ResultTab = { ...emptyResultTab(id, title, sql), ...(initial ?? {}) }
       return {
-        resultTabs: [...s.resultTabs, emptyResultTab(id, title, sql)],
+        resultTabs: [...s.resultTabs, tab],
         resultTabSeq: n,
         activeResultTabId: id,
-        result: null,
-        resultError: null,
-        resultSql: null,
-        page: 1,
-        total: 0,
-        totalPages: 1,
-        paged: false,
+        result: tab.result ?? null,
+        resultError: tab.resultError ?? null,
+        resultSql: tab.resultSql ?? null,
+        page: tab.page ?? 1,
+        total: tab.total ?? 0,
+        totalPages: tab.totalPages ?? 1,
+        paged: tab.paged ?? false,
         sort: null,
         editable: null
       }
@@ -2114,11 +2224,8 @@ export const useStore = create<State>((set, get) => ({
   async runAgentTask(request, runId = newRunId(), attachments = []) {
     const conn = get().activeConn!
     clearStopped()
-    // 每个 AI 任务也产生独立的结果标签，便于保留/对比多次查询结果
-    // 记录上一活动标签：任务失败时把它的结果保留到新标签，避免结果区被清空
-    const prevTabId = get().activeResultTabId
-    const prevTab = prevTabId ? get().resultTabs.find((x) => x.id === prevTabId) : null
-    const aiTabId = get().openResultTab(null)
+    // 结果标签【延迟到成功且拿到结果时】才创建：
+    // 任务失败不产生空标签、不写 resultError，右侧数据展示区原样保留。
     set({ aiRunning: true, aiSuccess: false })
     const unsub = api.ai.onStep((step) => {
       // 主进程为每条步骤打上 runId；旧版本未带时以本次任务补齐。
@@ -2155,19 +2262,15 @@ export const useStore = create<State>((set, get) => ({
         aiCacheHits: data.cacheHits ?? 0,
         aiTotalCalls: data.totalCalls ?? 0
       })
-      if (!data.pendingAction && data.data) {
-        set({
-          result: {
-            columns: data.data.columns,
-            rows: data.data.rows,
-            hasResult: true,
-            durationMs: 0
-          },
-          resultBannerError: null,
-          resultStale: false
+      // 纠错重跑任务：结果不落到新标签，等用户确认后由 writeBackRerunResult 写回原标签
+      if (!get().aiRerunTabId && !data.pendingAction && data.data) {
+        // 成功且有结果：新建结果标签并写入首帧（顺带修掉旧版「标签建了但数据没进标签」的问题）
+        const d = data.data
+        get().openResultTab(get().aiLastSql, {
+          result: { columns: d.columns, rows: d.rows, hasResult: true, durationMs: 0 },
+          resultSql: get().aiLastSql,
+          resultError: null
         })
-      } else {
-        set({ resultBannerError: null, resultStale: false })
       }
     } catch (e: any) {
       if (executionStopped) return
@@ -2175,19 +2278,8 @@ export const useStore = create<State>((set, get) => ({
       const errMsg = e?.message ?? String(e)
       // 主进程抛出的固定中文错误在此翻译，避免英文界面下漏出中文
       const shownErr = errMsg === 'AI 任务已被手动停止' ? tr('AI 任务已被手动停止') : errMsg
+      // 失败不碰右侧：不新建/不改标签、不写 resultError 与错误横幅
       set({ aiError: shownErr, aiFinishedAt: Date.now(), aiSuccess: false })
-      // 结果区保留上一结果并叠加错误摘要（旧数据标记为已失效）
-      get().patchResultTab(aiTabId, {
-        result: prevTab?.result ?? null,
-        resultError: errMsg,
-        resultSql: prevTab?.resultSql ?? null
-      })
-      set({
-        result: prevTab?.result ?? null,
-        resultError: errMsg,
-        resultBannerError: errMsg,
-        resultStale: true
-      })
     } finally {
       unsub()
       if (executionStopped && !stoppedNotified.has(request)) {
@@ -2197,6 +2289,9 @@ export const useStore = create<State>((set, get) => ({
         }))
       }
       set({ aiRunning: false })
+      // 纠错任务结束但没有产生待确认方案（失败或没给修正 SQL）→ 目标标签指针失效，
+      // 清掉，避免误伤下一次普通写操作的落地判断
+      if (!get().aiPending) set({ aiRerunTabId: null })
       await get().persistAi()
       await get().drainAiTaskQueue()
     }
@@ -2397,16 +2492,23 @@ export const useStore = create<State>((set, get) => ({
       if (executionStopped) return
       if (!res.ok) throw new Error(res.error)
       const data = res.data!
-      // 右侧结果集涉及的表与写操作【无交集】→ 原样保留；
-      // 有交集且存在查询 SQL → 重新查询刷新到最新数据；否则用写操作结果替换
-      const writeSqls = data.executedSqls ?? []
-      const replace = shouldReplaceResultOnWrite(
-        get().result,
-        [get().resultSql, get().aiLastSql],
-        writeSqls
-      )
-      canRefresh = replace && !!get().resultSql && !!get().result?.hasResult
-      set({
+      const rerunTabId = get().aiRerunTabId
+      if (rerunTabId && !data.pendingAction) {
+        // 纠错重跑：把修正 SQL 的结果【就地】写回触发纠错的那个结果标签
+        // （不新建标签、不动其它标签），并切换到该标签
+        const sql = (data.executedSqls ?? []).find(Boolean) || firstRunSql
+        await get().writeBackRerunResult(rerunTabId, sql, data.result)
+      } else {
+        // 右侧结果集涉及的表与写操作【无交集】→ 原样保留；
+        // 有交集且存在查询 SQL → 重新查询刷新到最新数据；否则用写操作结果替换
+        const writeSqls = data.executedSqls ?? []
+        const replace = shouldReplaceResultOnWrite(
+          get().result,
+          [get().resultSql, get().aiLastSql],
+          writeSqls
+        )
+        canRefresh = replace && !!get().resultSql && !!get().result?.hasResult
+        set({
         ...(canRefresh ? {} : replace ? { result: data.result } : {}),
         aiAnswer: data.answer,
         aiConfirmedSqls: data.executedSqls ?? [],
@@ -2419,11 +2521,14 @@ export const useStore = create<State>((set, get) => ({
         aiCacheHits: data.cacheHits ?? 0,
         aiTotalCalls: data.totalCalls ?? 0
       })
+      }
     } catch (e: any) {
       if (!executionStopped) set({ aiError: e?.message ?? String(e), aiSuccess: false, aiFinishedAt: Date.now() })
     } finally {
       unsub()
       set({ aiRunning: false })
+      // 待确认操作已清（或本轮没有产生新的待确认项）→ 纠错目标标签指针失效，清掉
+      if (!get().aiPending) set({ aiRerunTabId: null })
       if (canRefresh) await get().refreshResult()
       await get().persistAi()
       await get().drainAiTaskQueue()
@@ -2456,26 +2561,37 @@ export const useStore = create<State>((set, get) => ({
       if (!res.ok) throw new Error(res.error)
       // 右侧结果集涉及的表与写操作【无交集】→ 原样保留；
       // 有交集且存在查询 SQL → 重新查询刷新到最新数据；否则用写操作结果替换
-      const writeSqls = res.data!.executedSqls ?? []
-      const replace = shouldReplaceResultOnWrite(
-        get().result,
-        [get().resultSql, get().aiLastSql],
-        writeSqls
-      )
-      canRefresh = replace && !!get().resultSql && !!get().result?.hasResult
-      set({
-        ...(canRefresh ? {} : replace ? { result: res.data!.result } : {}),
-        aiAnswer: res.data!.answer,
-        aiConfirmedSqls: res.data!.executedSqls ?? [],
-        // 续写阶段又提议写操作：挂起等待用户再次确认（如继续清理其它表）
-        aiPending: res.data!.pendingAction ?? null,
-        aiSuccess: !res.data!.pendingAction,
-        aiData: res.data!.data ?? get().aiData,
-        aiUsage: res.data!.usage ?? null,
-        aiFinishedAt: res.data!.finishedAt ?? Date.now(),
-        aiCacheHits: res.data!.cacheHits ?? 0,
-        aiTotalCalls: res.data!.totalCalls ?? 0
-      })
+      const data = res.data!
+      const rerunTabId = get().aiRerunTabId
+      if (rerunTabId && !data.pendingAction) {
+        // 纠错重跑：把修正 SQL 的结果【就地】写回触发纠错的那个结果标签
+        // （不新建标签、不动其它标签），并切换到该标签
+        const sql = (data.executedSqls ?? []).find(Boolean) || pending.sql
+        await get().writeBackRerunResult(rerunTabId, sql, data.result)
+      } else {
+        // 右侧结果集涉及的表与写操作【无交集】→ 原样保留；
+        // 有交集且存在查询 SQL → 重新查询刷新到最新数据；否则用写操作结果替换
+        const writeSqls = data.executedSqls ?? []
+        const replace = shouldReplaceResultOnWrite(
+          get().result,
+          [get().resultSql, get().aiLastSql],
+          writeSqls
+        )
+        canRefresh = replace && !!get().resultSql && !!get().result?.hasResult
+        set({
+          ...(canRefresh ? {} : replace ? { result: data.result } : {}),
+          aiAnswer: data.answer,
+          aiConfirmedSqls: data.executedSqls ?? [],
+          // 续写阶段又提议写操作：挂起等待用户再次确认（如继续清理其它表）
+          aiPending: data.pendingAction ?? null,
+          aiSuccess: !data.pendingAction,
+          aiData: data.data ?? get().aiData,
+          aiUsage: data.usage ?? null,
+          aiFinishedAt: data.finishedAt ?? Date.now(),
+          aiCacheHits: data.cacheHits ?? 0,
+          aiTotalCalls: data.totalCalls ?? 0
+        })
+      }
     } catch (e: any) {
       if (executionStopped) return
       set({ aiError: e?.message ?? String(e), aiFinishedAt: Date.now(), aiSuccess: false })
@@ -2488,6 +2604,8 @@ export const useStore = create<State>((set, get) => ({
         }))
       }
       set({ aiRunning: false })
+      // 待确认操作已清（或本轮没有产生新的待确认项）→ 纠错目标标签指针失效，清掉
+      if (!get().aiPending) set({ aiRerunTabId: null })
       if (canRefresh) await get().refreshResult()
       await get().persistAi()
       await get().drainAiTaskQueue()
@@ -2501,7 +2619,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   cancelAi() {
-    set({ aiPending: null })
+    set({ aiPending: null, aiRerunTabId: null })
   },
 
   async resetAi() {
@@ -2526,6 +2644,7 @@ export const useStore = create<State>((set, get) => ({
       aiData: null,
       aiError: null,
       aiErrorAnalysis: null,
+      aiRerunTabId: null,
       aiUsage: null,
       aiFinishedAt: null,
       aiRequest: null,
@@ -2714,6 +2833,7 @@ export const useStore = create<State>((set, get) => ({
       aiAnswer: '',
       aiError: null,
       aiErrorAnalysis: null,
+      aiRerunTabId: null,
       aiPending: null,
       aiSuccess: false
     })

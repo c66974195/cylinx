@@ -313,6 +313,13 @@ export const EN_DICT: Record<string, string> = {
   // ===== 自动补全（第二批） =====
   'AI 提议执行写操作，请逐条确认': 'AI proposes write operations — please confirm each one',
   'AI 提议批量操作，请勾选要操作的表': 'AI proposes a batch operation — select the tables to operate on',
+  'AI 已给出修正 SQL，确认后写回当前结果标签': 'AI produced a corrected SQL — confirm to run it in the current result tab',
+  'AI 纠错任务未能启动：已有任务进行中或未配置大模型': 'Could not start the AI correction task: another task is running or no model is configured',
+  '修正当前结果标签的 SQL（原语句执行失败）': 'Correct the SQL of the current result tab (the original statement failed)',
+  '用户在「数据展示区」的某个结果标签中修改了 SQL 并重新执行，执行失败。请诊断原因，并给出一条能达成同一查询意图的修正 SQL。': 'The user edited the SQL in a result tab of the data panel and re-ran it, but execution failed. Diagnose the cause and provide one corrected SQL that achieves the same query intent.',
+  '原 SQL：': 'Original SQL:',
+  '错误信息：': 'Error message:',
+  '要求：1) 先用 list_tables / describe_table / sample_rows / execute_readonly_sql 核对相关表结构与字段，不要凭猜测下结论；2) 只保留一条语句，且保持用户的查询意图不变；3) 最后必须调用 propose_write 提交这条修正 SQL，并在 explanation 里说明修正点，等待用户确认；4) 用户确认后系统会把它写回当前结果标签，在此之前不要假设已经执行成功。': 'Requirements: 1) first use list_tables / describe_table / sample_rows / execute_readonly_sql to verify the relevant table structure and columns — do not conclude from guesswork; 2) keep exactly one statement and preserve the user\'s query intent; 3) finally you MUST call propose_write to submit this corrected SQL and explain what you changed in explanation, then wait for the user to confirm; 4) once confirmed the system writes it back into the current result tab — until then do not assume it has already run.',
   'MySQL 可直接修改引擎、字符集与排序规则；其它数据库的表空间修改会在保存时转为对应 DDL。': 'MySQL allows direct changes to engine, charset and collation; tablespace changes on other databases are converted to DDL on save.',
   'PostgreSQL 的表空间变更仅对新建表生效。': 'PostgreSQL tablespace changes apply only to newly created tables.',
   'Prompt / 补全': 'Prompt / Completion',

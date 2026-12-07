@@ -374,6 +374,7 @@ export function AiPanel({ inputRef }: { inputRef: RefObject<HTMLTextAreaElement>
   const aiConfirmedSqls = useStore((s) => s.aiConfirmedSqls)
   const aiSuccess = useStore((s) => s.aiSuccess)
   const pending = useStore((s) => s.aiPending)
+  const rerunTabId = useStore((s) => s.aiRerunTabId)
   const error = useStore((s) => s.aiError)
   const aiRequest = useStore((s) => s.aiRequest)
   const historyVersion = useStore((s) => s.historyVersion)
@@ -913,7 +914,11 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
         {pending && (
           <div className="ai-pending">
             <div className="ai-pending-title">
-              ⚠ {pending.tableAction ? t('AI 提议批量操作，请勾选要操作的表') : t('AI 提议执行写操作，请逐条确认')}
+              ⚠ {pending.tableAction
+                ? t('AI 提议批量操作，请勾选要操作的表')
+                : rerunTabId
+                  ? t('AI 已给出修正 SQL，确认后写回当前结果标签')
+                  : t('AI 提议执行写操作，请逐条确认')}
             </div>
             <div className="ai-pending-desc">{pending.explanation}</div>
             {pending.tableAction ? (() => {

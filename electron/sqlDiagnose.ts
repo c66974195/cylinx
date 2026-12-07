@@ -238,12 +238,18 @@ const isKeyword = (w: string): boolean => ALL_KEYWORDS.has(w.toUpperCase())
 /** 检测 SQL 关键字拼写错误；knownNames 中的真实表/字段名不参与检测，避免误伤 */
 export function detectKeywordTypos(sql: string, knownNames: Set<string> = new Set()): { wrong: string; correct: string }[] {
   const typos: { wrong: string; correct: string }[] = []
-  for (const t of tokenizeSql(sql)) {
+  const tokens = tokenizeSql(sql)
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]
     if (t.quoted) continue // 引号包裹的是标识符，不是关键字
     const w = t.clean
     if (w.length < 3) continue
     if (isKeyword(w)) continue
     if (knownNames.has(w.toLowerCase())) continue
+    // 表位（FROM/JOIN/UPDATE/INTO/TABLE/TRUNCATE 之后的裸标识符）一定是表名：
+    // 否则 `orders` 会被模糊纠错成 `ORDER`、`users` 拼成 `USER`，导致表名丢失。
+    const prev = tokens[i - 1]
+    if (prev && !prev.quoted && TABLE_INTROS.has(prev.clean.toUpperCase())) continue
     const explicit = TYPO_MAP[w.toLowerCase()]
     if (explicit) {
       typos.push({ wrong: w, correct: explicit })
@@ -298,11 +304,54 @@ export function collectSqlRefs(sql: string, knownNames: Set<string> = new Set())
   const tokens = tokenizeSql(normalizedSql)
   const tableIdx = new Set<number>()
   const skipIdx = new Set<number>()
+  /** 表别名 token 下标 → 它所属的那张表的下标 */
+  const aliasOwner = new Map<number, number>()
   const tables: string[] = []
+
+  // 标记表别名（AS x 或紧跟的非关键字裸标识符），避免别名被当成列引用
+  const markAlias = (tableTokIdx: number) => {
+    const a = tokens[tableTokIdx + 1]
+    if (!a) return
+    if (a.clean.toUpperCase() === 'AS' && tokens[tableTokIdx + 2]) {
+      skipIdx.add(tableTokIdx + 1); skipIdx.add(tableTokIdx + 2)
+      aliasOwner.set(tableTokIdx + 2, tableTokIdx)
+    } else if (!a.quoted && !isKeyword(a.clean) && !CLAUSE_STARTS.has(a.clean.toUpperCase())) {
+      skipIdx.add(tableTokIdx + 1)
+      aliasOwner.set(tableTokIdx + 1, tableTokIdx)
+    }
+  }
 
   // 1) 识别表名（含 schema.table、别名）
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]
+    // 逗号连接表：FROM a, b, c。分词会丢掉逗号，因此用原文偏移判断。
+    // 先看上一个 token 是不是某张表的别名，是则归位到那张表；
+    // 两者之间只能是逗号和别名，一旦出现括号就说明是列清单 / 函数参数
+    // （如 INSERT INTO t (a, b)），不是另一张表。
+    let k = i - 1
+    if (k >= 0 && aliasOwner.has(k)) k = aliasOwner.get(k)!
+    const commaPrev = k >= 0 ? tokens[k] : null
+    const gap = commaPrev ? normalizedSql.slice(commaPrev.end, t.start) : ''
+    if (commaPrev && tableIdx.has(k) && /,\s*/.test(gap) && !/[()]/.test(gap)) {
+      // 该 token 可能先被上一张表当别名登记过，现在确认它是表，撤销别名关系
+      aliasOwner.delete(i)
+      if (followedBy(normalizedSql, t, '.')) {
+        // schema.table：前一段是库/schema，后一段才是表名
+        skipIdx.add(i)
+        const t2 = tokens[i + 1]
+        if (t2) {
+          tables.push(normalizeIdentifier(t2.clean))
+          tableIdx.add(i + 1)
+          aliasOwner.delete(i + 1)
+          markAlias(i + 1)
+        }
+      } else {
+        tables.push(normalizeIdentifier(t.clean))
+        tableIdx.add(i)
+        markAlias(i)
+      }
+      continue
+    }
     if (t.quoted || !TABLE_INTROS.has(t.clean.toUpperCase())) continue
     const nxt = tokens[i + 1]
     if (!nxt) continue
@@ -315,19 +364,13 @@ export function collectSqlRefs(sql: string, knownNames: Set<string> = new Set())
       if (t2) {
         tables.push(normalizeIdentifier(t2.clean))
         tableIdx.add(i + 2)
+        markAlias(i + 2)
       }
     } else {
       tables.push(normalizeIdentifier(nxt.clean))
       tableIdx.add(i + 1)
       // 表别名：AS x 或紧跟的非关键字裸标识符
-      const a = tokens[i + 2]
-      if (a) {
-        if (a.clean.toUpperCase() === 'AS' && tokens[i + 3]) {
-          skipIdx.add(i + 2); skipIdx.add(i + 3)
-        } else if (!a.quoted && !isKeyword(a.clean) && !CLAUSE_STARTS.has(a.clean.toUpperCase())) {
-          skipIdx.add(i + 2)
-        }
-      }
+      markAlias(i + 1)
     }
   }
 

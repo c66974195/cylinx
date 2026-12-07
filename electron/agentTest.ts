@@ -16,6 +16,7 @@ import {
 import type { ChatCompletionResult, ChatMessage, ToolCall, StreamDelta } from './llm'
 import { mergeStep, TASK_DONE_TEXT } from '../src/agentSteps'
 import { resetSharedLlmCache } from './llmCache'
+import { tableSignature, sameTables } from './tableSignature'
 
 function tc(id: string, name: string, args: Record<string, any>): ToolCall {
   return { id, type: 'function', function: { name, arguments: JSON.stringify(args) } }
@@ -609,6 +610,25 @@ async function testTableAction() {
   assert(res.pendingAction?.toolCallId === 'tb-1', '挂起的 toolCallId 正确')
 }
 
+/** 表组合指纹：标签复用只认「表集合完全相同」，顺序/别名/大小写/子查询都不影响判定 */
+async function testTableSignature() {
+  const a = 'SELECT u.id, o.amount FROM users u JOIN orders o ON o.uid = u.id WHERE u.status = 1'
+  const b = 'select o.amount, u.id from ORDERS as o join users AS u on u.id = o.uid where u.status=2'
+  assert(tableSignature(a) === tableSignature(b), '同批表不同书写顺序/别名/大小写 → 同一指纹')
+  assert(sameTables(a, b), 'sameTables 判定为同一批表')
+
+  const sub =
+    'SELECT t.id FROM (SELECT id FROM users WHERE age > 10) t JOIN logs l ON l.uid = t.id'
+  const sub2 = 'SELECT * FROM logs l, users u WHERE u.age > 10 AND l.uid = u.id'
+  assert(sameTables(sub, sub2), '子查询里的表也要算进指纹')
+
+  assert(!sameTables('SELECT * FROM users', 'SELECT * FROM users, orders'), '多一张表不算同一批')
+  assert(!sameTables('SELECT * FROM users', 'SELECT * FROM orders'), '换表不算同一批')
+  assert(tableSignature('SELECT 1') === null, '解析不出表返回 null（调用方不复用）')
+  assert(tableSignature('') === null && tableSignature(null) === null, '空 SQL / null 返回 null')
+  assert(!sameTables('SELECT 1', 'SELECT 2'), '两侧都解析不出表时不得判定相同')
+}
+
 /** 英文界面：system 提示与工具定义都必须英文，且 runAgent 按 locale 透传给模型 */
 async function testEnglishLocale() {
   const zhSystem = initHistory('mysql', 'zh-CN')[0].content as string
@@ -685,6 +705,7 @@ async function main() {
   await testContinueProposesWrite()
   console.log('\n— 测试：多表批量操作表清单 —')
   await testTableAction()
+  await testTableSignature()
   console.log('\n— 测试：英文界面 system 提示与工具定义英文化 —')
   await testEnglishLocale()
   console.log('\n— 测试：语言漂移检测（切换语言需重建上下文）—')

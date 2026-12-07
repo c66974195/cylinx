@@ -1900,11 +1900,11 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
       /import \{ validateSqlScript \} from '\.\.\/electron\/sqlValidate'/.test(st) &&
       /const v = validateSqlScript\(t, \{ hashComments \}\)/.test(st) &&
       /if \(!v\.ok\)[\s\S]{0,700}?return null/.test(st) &&
-      /const tabId = opts\.tabId \?\? get\(\)\.openResultTab\(t\)/.test(st))
+      /let tabId: string \| null = reuseTabId/.test(st))
     ok('并发查询：结果写入标签自身、各标签独立，仅活动标签同步全局镜像',
       /patchResultTab: \(id: string, patch: Partial<ResultTab>\) => void/.test(st) &&
-      /get\(\)\.patchResultTab\(tabId, \{ running: true \}\)/.test(st) &&
-      /const isActive = \(\) => get\(\)\.activeResultTabId === tabId/.test(st) &&
+      /if \(tabId\) get\(\)\.patchResultTab\(tabId, \{ running: false \}\)/.test(st) &&
+      /const isActive = \(\) => !!tabId && get\(\)\.activeResultTabId === tabId/.test(st) &&
       /running: boolean/.test(st) &&
       /<ResultGrid loading=\{\!\!activeTab\?\.running\}/.test(read('src/components/ResultTabs.tsx')) &&
       /数据查询中…/.test(read('src/components/ResultGrid.tsx')) &&
@@ -1988,7 +1988,7 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         /snippet-panel/.test(read('src/styles.css')))
     ok('数据展示区 SQL 可编辑重跑：修改后按 Enter 就地更新当前标签（不新建，无按钮）',
       /opts: \{ tabId\?: string \} = \{\}/.test(read('src/store.ts')) &&
-        /const tabId = opts\.tabId \?\? get\(\)\.openResultTab\(t\)/.test(read('src/store.ts')) &&
+        /let tabId: string \| null = reuseTabId/.test(read('src/store.ts')) &&
         /value=\{editSql\}/.test(read('src/components/ResultTabs.tsx')) &&
         /editable=\{!activeTab\?\.running\}/.test(read('src/components/ResultTabs.tsx')) &&
         /void executeSql\(r\.editSql, undefined, \{ tabId: r\.activeId \}\)/.test(read('src/components/ResultTabs.tsx')) &&
@@ -2109,7 +2109,7 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
       /async setSort\(sort: SortSpec \| null\)/.test(storeNow) &&
       /setSort: \(sort: SortSpec \| null\)/.test(storeNow) &&
       /queryPaged\(conn\.id, s\.resultSql, target, s\.pageSize, s\.sort, s\.filters\)/.test(storeNow) &&
-      /sort: null[\s\S]{0,80}executeSql|executeSql[\s\S]{0,1200}sort: null/.test(storeNow))
+      /sort: null[\s\S]{0,80}executeSql|executeSql[\s\S]{0,2600}sort: null/.test(storeNow))
     ok('表头排序：db/ipc/preload/api 全链路透传 sort 到 buildPaginatedSql',
       /buildPaginatedSql\(variant, type, offset, size, opts\.sort\)/.test(dbNow) &&
       /queryPaged\(connId, sql, page, pageSize, \{ signal: controller\.signal, sort, filters \}\)/.test(ipcNow2) &&
@@ -2191,14 +2191,43 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         /sort-clear-btn/.test(read('src/components/ResultGrid.tsx')) &&
         /onClick=\{\(\) => void setSort\(null\)\}/.test(read('src/components/ResultGrid.tsx')) &&
         /\.sort-clear-btn/.test(read('src/styles.css')))
-    ok('失败保留旧结果：AI/SQL 失败时结果区叠加错误摘要并标记失效，不清空上一结果',
-      /resultBannerError: string \| null/.test(read('src/store.ts')) &&
-        /resultStale: boolean/.test(read('src/store.ts')) &&
-        /result: prevTab\?\.result \?\? null,\s*resultError: errMsg/.test(read('src/store.ts')) &&
-        /resultBannerError: errMsg,\s*resultStale: true/.test(read('src/store.ts')) &&
-        /result-error-banner/.test(read('src/components/ResultGrid.tsx')) &&
-        /result-stale-tag/.test(read('src/components/ResultGrid.tsx')) &&
-        /已保留上一结果/.test(read('src/components/ResultGrid.tsx')))
+    ok('执行失败不污染右侧：不新建标签、不显示错误、不变动数据展示区',
+      /openResultTab: \(sql\?: string \| null, initial\?: Partial<ResultTab> \| null\) => string/.test(read('src/store.ts')) &&
+        /结果标签【延迟到成功时】才创建/.test(read('src/store.ts')) &&
+        /任务失败不产生空标签/.test(read('src/store.ts')) &&
+        /let tabId: string \| null = reuseTabId/.test(read('src/store.ts')) &&
+        /get\(\)\.openResultTab\(get\(\)\.aiLastSql, \{/.test(read('src/store.ts')) &&
+        !/prevTab/.test(read('src/store.ts')) &&
+        !/resultBannerError: errMsg/.test(read('src/store.ts')) &&
+        !/resultStale: true/.test(read('src/store.ts')) &&
+        /result-error-banner/.test(read('src/components/ResultGrid.tsx')))
+    ok('结果标签按表签名复用：同一批表反复查询只占一个标签',
+      /import \{ tableSignature \} from '\.\.\/electron\/tableSignature'/.test(read('src/store.ts')) &&
+        /const sig = tableSignature\(t\)/.test(read('src/store.ts')) &&
+        /sig === tableSignature\(activeTab\.resultSql \?\? activeTab\.sql\)/.test(read('src/store.ts')) &&
+        /!activeTab\.running/.test(read('src/store.ts')) &&
+        /if \(reuseTabId\) get\(\)\.patchResultTab\(reuseTabId, \{ running: true \}\)/.test(read('src/store.ts')) &&
+        /else tabId = get\(\)\.openResultTab\(t, patch\)/.test(read('src/store.ts')) &&
+        /sameTables/.test(read('electron/tableSignature.ts')))
+    ok('标签改 SQL 报错 → 产生新 AI 纠错任务 → 用户确认后写回当前结果标签',
+      // 触发点在 executeSql 的失败分支：只有「就地重跑标签」（带 tabId）才走纠错任务
+      /if \(opts\.tabId\) \{\s*const started = await get\(\)\.startRerunFix\(opts\.tabId, t, errMsg\)/.test(read('src/store.ts')) &&
+        // 记录被纠错的标签；普通任务发起时清空，避免误伤后续写操作
+        /aiRerunTabId: string \| null/.test(read('src/store.ts')) &&
+        /aiRerunTabId: tabId/.test(read('src/store.ts')) &&
+        /用户新发起的任务不再属于「标签改 SQL 报错」的纠错上下文/.test(read('src/store.ts')) &&
+        // 纠错任务成功时不新建结果标签
+        /if \(!get\(\)\.aiRerunTabId && !data\.pendingAction && data\.data\)/.test(read('src/store.ts')) &&
+        // 确认后把结果就地写回原标签，并切换过去（不新建、不动其它标签）
+        /await get\(\)\.writeBackRerunResult\(rerunTabId, sql, data\.result\)/.test(read('src/store.ts')) &&
+        /activeResultTabId: tabId,\s*result: d,\s*resultSql: sql,/.test(read('src/store.ts')) &&
+        // Agent 必须用 propose_write 提交单条修正 SQL 作为确认门禁
+        /最后必须调用 propose_write 提交这条修正 SQL/.test(read('src/store.ts')) &&
+        // 界面文案与英文词条
+        /AI 已给出修正 SQL，确认后写回当前结果标签/.test(read('src/components/AiPanel.tsx')) &&
+        /'AI 已给出修正 SQL，确认后写回当前结果标签':/.test(read('src/i18n.ts')) &&
+        // 纠错提示与要求也要有英译，避免英文界面漏中文
+        /propose_write to submit this corrected SQL/.test(read('src/i18n.ts')))
     ok('结果集一键复制：复制当前结果（含表头 TSV）到剪贴板',
       /const copyResult = async \(\)/.test(read('src/components/ResultGrid.tsx')) &&
         /navigator\.clipboard\.writeText\(text\)/.test(read('src/components/ResultGrid.tsx')) &&
