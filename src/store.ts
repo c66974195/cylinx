@@ -1560,6 +1560,9 @@ export const useStore = create<State>((set, get) => ({
     const n = Array.isArray(d?.rows) ? d.rows.length : 0
     get().patchResultTab(tabId, {
       running: false,
+      // sql 必须一起更新：数据展示区的可编辑 SQL 文本域以标签的 sql 为准，
+      // 只改 resultSql 会让编辑框继续显示用户那条错误的旧语句。
+      sql,
       result: d,
       resultError: null,
       resultSql: sql,

@@ -2220,7 +2220,9 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         /if \(!get\(\)\.aiRerunTabId && !data\.pendingAction && data\.data\)/.test(read('src/store.ts')) &&
         // 确认后把结果就地写回原标签，并切换过去（不新建、不动其它标签）
         /await get\(\)\.writeBackRerunResult\(rerunTabId, sql, data\.result\)/.test(read('src/store.ts')) &&
-        /activeResultTabId: tabId,\s*result: d,\s*resultSql: sql,/.test(read('src/store.ts')) &&
+        // 回写必须同时更新标签的 sql：数据展示区编辑框以 sql 为准，只改 resultSql 会让旧语句留在框里
+        /sql,\s*\n?\s*result: d,\s*resultError: null,\s*resultSql: sql,/.test(read('src/store.ts')) &&
+        /setEditSql\(activeTab\?\.sql \?\? ''\)/.test(read('src/components/ResultTabs.tsx')) &&
         // Agent 必须用 propose_write 提交单条修正 SQL 作为确认门禁
         /最后必须调用 propose_write 提交这条修正 SQL/.test(read('src/store.ts')) &&
         // 界面文案与英文词条
