@@ -19,11 +19,11 @@
 
 | Platform | File | Download |
 | :--- | :--- | :--- |
-| macOS Apple Silicon | `Cylinx-0.2.1-arm64.dmg` | [GitHub](https://github.com/c66974195/cylinx/releases/tag/v0.2.1) | [Quark](https://pan.quark.cn/s/6a00b1a4e84e452888c2e5cba1467036) |
-| macOS Intel | `Cylinx-0.2.1-x64.dmg` | [GitHub](https://github.com/c66974195/cylinx/releases/tag/v0.2.1) | [Quark](https://pan.quark.cn/s/e19bd319225f4f438ce652e02108ec5e) |
-| Windows x64 | `Cylinx-0.2.1-win-x64-Setup.exe` | [GitHub](https://github.com/c66974195/cylinx/releases/tag/v0.2.1) | [Quark](https://pan.quark.cn/s/5fd964f79114443fa3cd7eb56eb49ee7) |
+| macOS Apple Silicon | `Cylinx-0.2.1-arm64.dmg` | [GitHub](https://github.com/c66974195/cylinx/releases/tag/v0.2.1) | [Gitee](https://gitee.com/c66974195/cylinx/releases/tag/v0.2.1) | [Quark](https://pan.quark.cn/s/6a00b1a4e84e452888c2e5cba1467036) |
+| macOS Intel | `Cylinx-0.2.1-x64.dmg` | [GitHub](https://github.com/c66974195/cylinx/releases/tag/v0.2.1) | [Gitee](https://gitee.com/c66974195/cylinx/releases/tag/v0.2.1) | [Quark](https://pan.quark.cn/s/e19bd319225f4f438ce652e02108ec5e) |
+| Windows x64 | `Cylinx-0.2.1-win-x64-Setup.exe` | [GitHub](https://github.com/c66974195/cylinx/releases/tag/v0.2.1) | [Gitee](https://gitee.com/c66974195/cylinx/releases/tag/v0.2.1) | [Quark](https://pan.quark.cn/s/5fd964f79114443fa3cd7eb56eb49ee7) |
 
-> This release was not mirrored to Gitee. Gitee / Quark downloads for v0.2.0 and earlier still work.
+> Gitee / Quark downloads for v0.2.0 and earlier still work.
 
 ### Checksums (SHA-256)
 
