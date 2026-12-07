@@ -28,8 +28,9 @@ import {
   saveConversation,
   deleteConversation,
 } from './conversationStore'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { createHash, createCipheriv, randomBytes } from 'node:crypto'
+import os from 'node:os'
 import path from 'node:path'
 import net from 'node:net'
 import { extractSuggestedSql } from '../src/sqlExtract'
@@ -2650,6 +2651,63 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
       Array.isArray(await discoverCredentials()) &&
         (await discoverCredentials()).every((c) => typeof c.accessToken === 'string') &&
         isExpired({ expiresAt: 1 } as any) === true)
+
+    // 回归：DSH vault 里多账号必须全部被发现。
+    // vault 文件名是 accountId（不含 workbuddy-desktop 前缀），旧白名单会把它整目录漏掉，
+    // 表现为「本机登录多个 WorkBuddy 账号，Cylinx 只显示一个」。
+    {
+      const prevHome = process.env.DSH_HOME
+      const tmp = mkdtempSync(path.join(os.tmpdir(), 'cylinx-vault-'))
+      const regionDir = path.join(tmp, 'workbuddy-vault', 'cn')
+      mkdirSync(regionDir, { recursive: true })
+      const mkDoc = (accountId: string, uin: string) => JSON.stringify({
+        version: 1,
+        accountId,
+        auth: { accessToken: `tok-${accountId}`, refreshToken: '', expiresAt: 0, domain: 'www.workbuddy.cn' },
+        account: { uid: `uid-${accountId}`, nickname: `n-${uin}`, uin }
+      })
+      writeFileSync(path.join(regionDir, 'aaa.json'), mkDoc('aaa', '900000000001'))
+      writeFileSync(path.join(regionDir, 'bbb.json'), mkDoc('bbb', '900000000002'))
+      process.env.DSH_HOME = tmp
+      try {
+        const creds = await discoverCredentials()
+        const fromVault = creds.filter((c) => c.source.includes(`${path.sep}workbuddy-vault${path.sep}`))
+        const ids = new Set(creds.map((c) => c.accountId))
+        ok('WorkBuddy：vault 多账号全部发现（不被文件名白名单漏掉）',
+          fromVault.length === 2 && creds.length >= 2 && ids.size === creds.length)
+      } finally {
+        if (prevHome === undefined) delete process.env.DSH_HOME
+        else process.env.DSH_HOME = prevHome
+        rmSync(tmp, { recursive: true, force: true })
+      }
+    }
+
+    // 回归：同一账号存在多份副本时，必须取「还有效」的那份。
+    // 本机真实场景：vault 里的有效副本没有 lastRefreshTime，被 9 月的过期备份顶掉，
+    // 结果该账号在 Cylinx 里整个消失（表现为多账号只显示一个）。
+    {
+      const prevAuth = process.env.WORKBUDDY_AUTH_FILE
+      const dir = mkdtempSync(path.join(os.tmpdir(), 'cylinx-auth-'))
+      const nowSec = Math.floor(Date.now() / 1000)
+      writeFileSync(path.join(dir, 'workbuddy-desktop.old.info'), JSON.stringify({
+        auth: { accessToken: 'tok-expired', refreshToken: '', expiresAt: nowSec - 3600, lastRefreshTime: nowSec - 100, domain: 'www.workbuddy.cn' },
+        account: { uid: 'uid-dup', nickname: 'dup', uin: '999' }
+      }))
+      writeFileSync(path.join(dir, 'backup.json'), JSON.stringify({
+        auth: { accessToken: 'tok-valid', refreshToken: '', expiresAt: nowSec + 3600, domain: 'www.codebuddy.cn' },
+        account: { uid: 'uid-dup', nickname: 'dup', uin: '999' }
+      }))
+      process.env.WORKBUDDY_AUTH_FILE = dir
+      try {
+        const cred = (await discoverCredentials()).find((c) => c.uid === 'uid-dup')
+        ok('WorkBuddy：同账号多副本取有效凭据（过期备份不顶掉有效副本）',
+          cred?.accessToken === 'tok-valid')
+      } finally {
+        if (prevAuth === undefined) delete process.env.WORKBUDDY_AUTH_FILE
+        else process.env.WORKBUDDY_AUTH_FILE = prevAuth
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
 
     ok('WorkBuddy：加密字段信封识别与密钥推导',
       isEncryptedFieldWrapper({ $wbEncrypted: 1, envelope: 'x' }) &&

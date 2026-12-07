@@ -469,6 +469,11 @@ function legacyAuthFiles(): string[] {
   })
 }
 
+/** 桌面端凭据目录里的文件名白名单（vault 用的是另一套命名，不能共用） */
+export function isDesktopAuthFileName(name: string): boolean {
+  return /^workbuddy-desktop(?:-ai)?(?:[.].*)?\.info$/i.test(name) || name.startsWith('.workbuddy-auth')
+}
+
 /** 收集所有候选凭据文件（去重；live 文件标记出来） */
 function collectAuthFiles(): Array<{ file: string; live: boolean }> {
   const out: Array<{ file: string; live: boolean }> = []
@@ -478,7 +483,8 @@ function collectAuthFiles(): Array<{ file: string; live: boolean }> {
     seen.add(file)
     out.push({ file, live: isLiveDesktopAuthFileName(authFileName(file)) })
   }
-  const addDir = (dir: string) => {
+  /** accept 决定目录下哪些文件算凭据：桌面端按白名单，vault 接受全部 .json */
+  const addDir = (dir: string, accept: (name: string) => boolean) => {
     let entries: string[] = []
     try {
       entries = fsSync.readdirSync(dir)
@@ -486,6 +492,7 @@ function collectAuthFiles(): Array<{ file: string; live: boolean }> {
       return
     }
     for (const name of entries) {
+      if (!accept(name)) continue
       const full = path.join(dir, name)
       let stat: fsSync.Stats
       try {
@@ -494,9 +501,7 @@ function collectAuthFiles(): Array<{ file: string; live: boolean }> {
         continue
       }
       if (!stat.isFile()) continue
-      if (/^workbuddy-desktop(?:-ai)?(?:[.].*)?\.info$/i.test(name) || name.startsWith('.workbuddy-auth')) {
-        addFile(full)
-      }
+      addFile(full)
     }
   }
 
@@ -504,34 +509,46 @@ function collectAuthFiles(): Array<{ file: string; live: boolean }> {
   if (explicit) {
     try {
       const stat = fsSync.statSync(explicit)
-      if (stat.isDirectory()) addDir(explicit)
+      if (stat.isDirectory()) addDir(explicit, (n) => isDesktopAuthFileName(n) || n.endsWith('.json'))
       else if (stat.isFile()) addFile(explicit)
     } catch {
       /* 路径无效：忽略 */
     }
   }
 
+  // DSH vault：$DSH_HOME/workbuddy-vault/<region>/<accountId>.json
+  // 文件名是 accountId，不含 workbuddy 前缀，必须按 .json 全收，否则多账号只看得见一个。
   const vaultDir = path.join(dshHome(), 'workbuddy-vault')
   try {
-    for (const region of fsSync.readdirSync(vaultDir)) addDir(path.join(vaultDir, region))
+    for (const region of fsSync.readdirSync(vaultDir)) {
+      addDir(path.join(vaultDir, region), (n) => n.toLowerCase().endsWith('.json'))
+    }
   } catch {
     // vault 不存在：忽略
   }
 
-  for (const dir of desktopAuthDirs()) addDir(dir)
+  for (const dir of desktopAuthDirs()) addDir(dir, isDesktopAuthFileName)
   for (const file of legacyAuthFiles()) addFile(file)
   return out
 }
 
+/**
+ * 同一账号的多份凭据副本谁更新：
+ * 1) 桌面端 live 文件优先于备份；
+ * 2) 过期时间更晚的优先——**必须排在刷新时间之前**，否则会像本机这样：
+ *    vault 里的有效副本（无 lastRefreshTime）被 9 月的过期备份（有 lastRefreshTime）顶掉，
+ *    账号直接从列表里消失；
+ * 3) 再比最近刷新时间。
+ */
 function isFresherDoc(candidate: ParsedAuth, incumbent: ParsedAuth): boolean {
   if (candidate.live !== incumbent.live) return candidate.live
-  const a = candidate.lastRefreshAtMs
-  const b = incumbent.lastRefreshAtMs
-  if (a !== undefined && b !== undefined) {
-    if (a !== b) return a > b
-  } else if (a !== undefined) return true
-  else if (b !== undefined) return false
-  return candidate.expiresAtMs > incumbent.expiresAtMs
+  const aExp = candidate.expiresAtMs || 0
+  const bExp = incumbent.expiresAtMs || 0
+  if (aExp !== bExp) return aExp > bExp
+  const a = candidate.lastRefreshAtMs ?? 0
+  const b = incumbent.lastRefreshAtMs ?? 0
+  if (a !== b) return a > b
+  return false
 }
 
 /**
