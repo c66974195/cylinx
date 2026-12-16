@@ -34,6 +34,7 @@ import os from 'node:os'
 import path from 'node:path'
 import net from 'node:net'
 import { extractSuggestedSql } from '../src/sqlExtract'
+import { shouldSkipAiAnalysis } from '../src/sqlError'
 import { formatDateTimeValue, isContinueCommand, buildContinuePrompt } from '../src/util'
 import {
   diagnoseSql,
@@ -2212,7 +2213,8 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         /sameTables/.test(read('electron/tableSignature.ts')))
     ok('标签改 SQL 报错 → 产生新 AI 纠错任务 → 用户确认后写回当前结果标签',
       // 触发点在 executeSql 的失败分支：只有「就地重跑标签」（带 tabId）才走纠错任务
-      /if \(opts\.tabId\) \{\s*const started = await get\(\)\.startRerunFix\(opts\.tabId, t, errMsg\)/.test(read('src/store.ts')) &&
+      /const skipAi = shouldSkipAiAnalysis\(t, errMsg\)/.test(read('src/store.ts')) &&
+      /if \(!skipAi && opts\.tabId\) \{\s*const started = await get\(\)\.startRerunFix\(opts\.tabId, t, errMsg\)/.test(read('src/store.ts')) &&
         // 记录被纠错的标签；普通任务发起时清空，避免误伤后续写操作
         /aiRerunTabId: string \| null/.test(read('src/store.ts')) &&
         /aiRerunTabId: tabId/.test(read('src/store.ts')) &&
@@ -3142,6 +3144,38 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
           dictKeys.every((s) => i18n.includes(s))
       })())
   }
+
+console.log('— SQL 错误跳过 AI 分析（已存在 / CREATE INDEX 表不存在）—')
+{
+  const skip = shouldSkipAiAnalysis
+  ok('表已存在（MySQL 1050）跳过 AI',
+    skip('CREATE TABLE t (id INT)', "Table 'db.t' already exists"))
+  ok('列已存在（MySQL 1060 Duplicate column）跳过 AI',
+    skip('ALTER TABLE t ADD COLUMN c INT', 'Duplicate column name \'c\''))
+  ok('索引已存在（MySQL 1061 Duplicate key）跳过 AI',
+    skip('CREATE INDEX idx ON t (c)', 'Duplicate key name \'idx\''))
+  ok('SQL Server 对象已存在跳过 AI',
+    skip('CREATE TABLE t (id INT)', "There is already an object named 't' in the database"))
+  ok('中文「表已存在」跳过 AI',
+    skip('CREATE TABLE t (id INT)', '表 t 已存在'))
+  ok('CREATE INDEX 时表不存在跳过 AI',
+    skip('CREATE INDEX idx ON t (c)', "Table 'db.t' doesn't exist"))
+  ok('CREATE UNIQUE INDEX 时表不存在跳过 AI',
+    skip('CREATE UNIQUE INDEX idx ON t (c)', 'relation "t" does not exist'))
+  ok('普通 SELECT 表不存在仍走 AI（可推荐相似表）',
+    !skip('SELECT * FROM t', "Table 'db.t' doesn't exist"))
+  ok('普通语法错误仍走 AI',
+    !skip('SELECT id feom t', "You have an error in your SQL syntax near 'feom t'"))
+  ok('普通 ALTER 失败仍走 AI',
+    !skip('ALTER TABLE t ADD COLUMN c INT', "Table 'db.t' doesn't exist"))
+  const st = readFileSync(path.join(process.cwd(), 'src/store.ts'), 'utf-8')
+  ok('store 两条失败分支都由 shouldSkipAiAnalysis 守门，且跳过时不提示未配置模型',
+    /import \{ shouldSkipAiAnalysis \} from '\.\/sqlError'/.test(st) &&
+      /const skipAi = shouldSkipAiAnalysis\(t, errMsg\)/.test(st) &&
+      /!skipAi && opts\.tabId/.test(st) &&
+      /!skipAi && hasAiKey\(/.test(st) &&
+      /\} else if \(!skipAi\) \{/.test(st))
+}
 
 console.log('')
 console.log(`🎉 逻辑测试完成：通过 ${pass}，失败 ${fail}`)

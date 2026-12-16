@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { api } from './api'
 import { hasAiKey, isContinueCommand, buildContinuePrompt } from './util'
 import { extractSuggestedSql } from './sqlExtract'
+import { shouldSkipAiAnalysis } from './sqlError'
 import { normalizeDbType, isSqlConn, looksLikeDirectCommand } from './connType'
 import { newRunId, mergeStep, lastRunId, taskDoneText } from './agentSteps'
 import { type Locale, loadLocale, applyLocale, setCurrentLocale, translate, t as tr } from './i18n'
@@ -1441,12 +1442,15 @@ export const useStore = create<State>((set, get) => ({
       //  a) 数据展示区标签里改 SQL 后重跑失败 → 开一个新的 AI 纠错任务，在对话流里诊断并给出修正 SQL，
       //     用户确认后由 approveAi / approveAiSelected 把结果【就地】写回触发纠错的那个标签；
       //  b) 其它直接执行的 SQL 失败 → 只做一次错误分析，附「立即执行」按钮。
-      if (opts.tabId) {
+      // 表/列/索引已存在、CREATE INDEX 时表不存在这类错误不调用 AI：AI 无法在不改变意图的
+      // 前提下修正（删掉已存在对象是破坏性操作、换表建索引等于改变目标），直接看原始报错即可。
+      const skipAi = shouldSkipAiAnalysis(t, errMsg)
+      if (!skipAi && opts.tabId) {
         const started = await get().startRerunFix(opts.tabId, t, errMsg)
         if (!started) {
           push({ type: 'warn', text: tr('AI 纠错任务未能启动：已有任务进行中或未配置大模型') })
         }
-      } else if (hasAiKey(get().aiConfig, get().models)) {
+      } else if (!skipAi && hasAiKey(get().aiConfig, get().models)) {
         // AI 错误分析期间置位：执行按钮显示「执行中」，避免用户重复发起任务
         set({ aiAnalyzingError: true })
         push({ type: 'info', text: tr('正在调用 AI 分析错误原因…') })
@@ -1477,7 +1481,7 @@ export const useStore = create<State>((set, get) => ({
         } finally {
           set({ aiAnalyzingError: false })
         }
-      } else {
+      } else if (!skipAi) {
         push({ type: 'info', text: tr('（未配置大模型，无法自动分析；可在「配置模型」中添加）') })
       }
     } finally {
