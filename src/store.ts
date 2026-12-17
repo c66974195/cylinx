@@ -780,7 +780,9 @@ async function stopExecutionInternal(
   get: () => State
 ): Promise<void> {
   const conn = get().activeConn
-  if (!conn || !get().aiRunning) return
+  // AI 任务运行或错误分析阶段都可停止：错误分析期间也要置位停止标记，
+  // 让 explainError 返回后能被 executionStopped 拦截。
+  if (!conn || (!get().aiRunning && !get().aiAnalyzingError)) return
   markStopped()
   try {
     await api.db.cancel(conn.id)
@@ -1381,36 +1383,31 @@ export const useStore = create<State>((set, get) => ({
       if (executionStopped) return tabId
       if (!res.ok) throw new Error(res.error)
       const d = res.data!
-      const page_ = d.page ?? 1
-      const total_ = d.total ?? d.rows.length
-      const totalPages_ = d.totalPages ?? 1
-      const paged_ = d.paged ?? false
-      const patch: Partial<ResultTab> = {
-        running: false,
-        result: d,
-        resultError: null,
-        resultSql: t,
-        page: page_,
-        total: total_,
-        totalPages: totalPages_,
-        paged: paged_,
-        sort: null,
-        filters: []
-      }
-      // 成功才落标签：复用当前活动标签（表相同）或就地重跑只更新原标签，其余新建
-      if (reuseTabId) get().patchResultTab(reuseTabId, { ...patch, sql: t })
-      else tabId = get().openResultTab(t, patch)
-      // 只有当前活动标签才同步到全局镜像，避免并发时互相覆盖
-      if (isActive()) {
+      // 非查询类语句（CREATE/ALTER/DROP/INSERT/UPDATE/DELETE 等）成功但没有结果集。
+      // 这类语句不应创建/覆盖数据展示区的标签：旧实现无论有无结果集都会
+      // openResultTab(t, patch)，于是每执行一条 DDL 就堆一个显示「等待执行命令」的空标签。
+      // 无结果集时只在对话流给出「影响行数」反馈，右侧数据原样保留。
+      // 注意：tabId 保持 reuseTabId（若有），让 finally 能解除开头置位的 running。
+      if (!d.hasResult) {
         set({
-          result: d,
           aiLastSql: t,
           recentSqls: upsertRecentSql(get().recentSqls, t),
-          aiErrorAnalysis: null,
           aiSuccess: true,
+          aiErrorAnalysis: null
+        })
+        push({
+          type: 'result',
+          text: tr('执行成功，影响行数：{n} · {ms}ms', { n: d.affectedRows ?? 0, ms: d.durationMs })
+        })
+      } else {
+        const page_ = d.page ?? 1
+        const total_ = d.total ?? d.rows.length
+        const totalPages_ = d.totalPages ?? 1
+        const paged_ = d.paged ?? false
+        const patch: Partial<ResultTab> = {
+          running: false,
+          result: d,
           resultError: null,
-          resultBannerError: null,
-          resultStale: false,
           resultSql: t,
           page: page_,
           total: total_,
@@ -1418,19 +1415,39 @@ export const useStore = create<State>((set, get) => ({
           paged: paged_,
           sort: null,
           filters: []
-        })
-        if (d.hasResult) set({ aiData: { columns: d.columns, rows: d.rows } })
-        await get().syncEditable()
+        }
+        // 成功且产生结果集才落标签：复用当前活动标签（表相同）或就地重跑只更新原标签，其余新建
+        if (reuseTabId) get().patchResultTab(reuseTabId, { ...patch, sql: t })
+        else tabId = get().openResultTab(t, patch)
+        // 只有当前活动标签才同步到全局镜像，避免并发时互相覆盖
+        if (isActive()) {
+          set({
+            result: d,
+            aiLastSql: t,
+            recentSqls: upsertRecentSql(get().recentSqls, t),
+            aiErrorAnalysis: null,
+            aiSuccess: true,
+            resultError: null,
+            resultBannerError: null,
+            resultStale: false,
+            resultSql: t,
+            page: page_,
+            total: total_,
+            totalPages: totalPages_,
+            paged: paged_,
+            sort: null,
+            filters: []
+          })
+          set({ aiData: { columns: d.columns, rows: d.rows } })
+          await get().syncEditable()
+        }
+        const scope = d.paged
+          ? d.total >= 0
+            ? tr('，共 {total} 条 / {pages} 页（本页 {rows} 条）', { total: d.total, pages: Math.max(1, d.totalPages), rows: d.rows.length })
+            : tr('（本页 {rows} 条）', { rows: d.rows.length })
+          : ''
+        push({ type: 'result', text: tr('执行成功，返回 {rows} 行{scope} · {ms}ms', { rows: d.rows.length, scope, ms: d.durationMs }) })
       }
-      const scope = d.paged
-        ? d.total >= 0
-          ? tr('，共 {total} 条 / {pages} 页（本页 {rows} 条）', { total: d.total, pages: Math.max(1, d.totalPages), rows: d.rows.length })
-          : tr('（本页 {rows} 条）', { rows: d.rows.length })
-        : ''
-      const summary = d.hasResult
-        ? `${tr('执行成功，返回 {rows} 行{scope} · {ms}ms', { rows: d.rows.length, scope, ms: d.durationMs })}`
-        : `${tr('执行成功，影响行数：{n} · {ms}ms', { n: d.affectedRows ?? 0, ms: d.durationMs })}`
-      push({ type: 'result', text: summary })
     } catch (e: any) {
       if (executionStopped) return null
       const errMsg = e?.message ?? String(e)

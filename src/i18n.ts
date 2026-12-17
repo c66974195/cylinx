@@ -137,6 +137,7 @@ export const EN_DICT: Record<string, string> = {
   '执行中': 'Executing',
   '运行中': 'Running',
   '执行': 'Execute',
+  '停止': 'Stop',
   '停止当前正在执行的任务': 'Stop the currently running task',
   '任务完成': 'Task complete',
   '重新执行当前查询，刷新表格数据（删除数据后可点击同步）': 'Re-run the query to refresh the grid (use after deleting rows)',

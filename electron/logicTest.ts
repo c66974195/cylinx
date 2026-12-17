@@ -2211,6 +2211,16 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         /if \(reuseTabId\) get\(\)\.patchResultTab\(reuseTabId, \{ running: true \}\)/.test(read('src/store.ts')) &&
         /else tabId = get\(\)\.openResultTab\(t, patch\)/.test(read('src/store.ts')) &&
         /sameTables/.test(read('electron/tableSignature.ts')))
+    ok('非查询类语句（无结果集）不创建结果标签、只在对话流报影响行数',
+      /if \(!d\.hasResult\) \{/.test(read('src/store.ts')) &&
+        /非查询类语句（CREATE\/ALTER\/DROP\/INSERT\/UPDATE\/DELETE 等）成功但没有结果集/.test(read('src/store.ts')) &&
+        /这类语句不应创建\/覆盖数据展示区的标签/.test(read('src/store.ts')) &&
+        // 无结果集分支里绝不出现建标签 / 写 result 镜像
+        !/if \(!d\.hasResult\) \{[\s\S]{0,700}?openResultTab/.test(read('src/store.ts')) &&
+        // 影响行数摘要仍保留
+        /tr\('执行成功，影响行数：\{n\} · \{ms\}ms'/.test(read('src/store.ts')) &&
+        // 建标签只发生在有结果集分支（else 内）
+        /\} else \{\s*const page_ = d\.page \?\? 1[\s\S]{0,900}?else tabId = get\(\)\.openResultTab\(t, patch\)/.test(read('src/store.ts')))
     ok('标签改 SQL 报错 → 产生新 AI 纠错任务 → 用户确认后写回当前结果标签',
       // 触发点在 executeSql 的失败分支：只有「就地重跑标签」（带 tabId）才走纠错任务
       /const skipAi = shouldSkipAiAnalysis\(t, errMsg\)/.test(read('src/store.ts')) &&
@@ -2961,6 +2971,7 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
     const storeSrc = readFileSync(path.join(process.cwd(), 'src/store.ts'), 'utf-8')
     const panelSrc = readFileSync(path.join(process.cwd(), 'src/components/AiPanel.tsx'), 'utf-8')
     const cssSrc = readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf-8')
+    const i18nSource = readFileSync(path.join(process.cwd(), 'src/i18n.ts'), 'utf-8')
     const queueSrc = readFileSync(path.join(process.cwd(), 'src/components/TaskQueue.tsx'), 'utf-8')
     ok('队列：State 四项 action（入队/取消/编辑/插入）+ 运行态入队判断',
       /aiTaskQueue: QueuedAiTask\[\]/.test(storeSrc) &&
@@ -2974,15 +2985,25 @@ console.log('— 18. SQL 静态诊断（关键字 / 表名 / 字段名一次性�
         /type: 'user', text: bubbleText, runId: task\.id/.test(storeSrc) &&
         /async drainAiTaskQueue\(\)/.test(storeSrc) &&
         /await get\(\)\.drainAiTaskQueue\(\)/.test(storeSrc))
-    ok('队列：UI 灰按钮可点击入队 + 队列项取消/编辑/插入按钮',
-      /className=\{'btn primary' \+ \(analyzingError \? ' is-queuable' : ''\)/.test(panelSrc) &&
-        /if \(running \|\| analyzingError\) \{\s*enqueueAiTask\(t, attachments\)/.test(panelSrc) &&
+    ok('队列：Enter 入队 + 队列项取消/编辑/插入按钮（执行按钮已让位给「停止」）',
+      /if \(running \|\| analyzingError\) \{\s*enqueueAiTask\(t, attachments\)/.test(panelSrc) &&
         /<TaskQueue[\s\S]{0,200}onCancel=\{cancelQueuedAiTask\}/.test(panelSrc) &&
         /title=\{t\('取消任务'\)\}/.test(queueSrc) && /title=\{t\('编辑任务/.test(queueSrc) && /title=\{t\('插入对话/.test(queueSrc))
-    ok('队列：灰色按钮与队列列表样式',
-      /\.btn\.primary\.is-queuable \{[\s\S]{0,200}background: #64748b/.test(cssSrc) &&
-        /\.btn\.primary\.is-queuable:disabled \{[\s\S]{0,100}cursor: not-allowed/.test(cssSrc) &&
-        /\.ai-task-queue \{/.test(cssSrc) && /\.ai-task-queue-item \{/.test(cssSrc))
+    ok('队列：列表样式仍在（入队不再走按钮点击）',
+      /\.ai-task-queue \{/.test(cssSrc) && /\.ai-task-queue-item \{/.test(cssSrc))
+    ok('执行按钮：任务执行中显示「执行中」，悬停变红「停止」，点击停止',
+      /className=\{'btn primary' \+ \(busy \? ' is-stoppable' : ''\)\}/.test(panelSrc) &&
+        /onClick=\{busy \? \(\) => \{ void stopExecution\(\) \} : submit\}/.test(panelSrc) &&
+        /disabled=\{!active \|\| \(!busy && \(!text\.trim\(\) && attachments\.length === 0\)\)\}/.test(panelSrc) &&
+        /<span className="btn-label-running">\{busy \? t\('执行中'\) : t\('执行'\)\}<\/span>/.test(panelSrc) &&
+        /\{busy && <span className="btn-label-stop">\{t\('停止'\)\}<\/span>\}/.test(panelSrc) &&
+        !/btn is-running|btn danger[\s\S]{0,60}stopExecution/.test(panelSrc))
+    ok('停止按钮样式：默认灰、悬停红、文案切换',
+      /\.btn\.primary\.is-stoppable \{[\s\S]{0,120}background: #64748b/.test(cssSrc) &&
+        /\.btn\.primary\.is-stoppable:hover \{[\s\S]{0,160}#f85149/.test(cssSrc) &&
+        /\.btn\.primary\.is-stoppable \.btn-label-stop \{[\s\S]{0,40}display: none/.test(cssSrc) &&
+        /\.btn\.primary\.is-stoppable:hover \.btn-label-stop \{[\s\S]{0,40}display: inline/.test(cssSrc) &&
+        /'停止': 'Stop'/.test(i18nSource))
   }
 
   // ===== 中英文切换 =====

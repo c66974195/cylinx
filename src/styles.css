@@ -536,25 +536,28 @@ html[data-theme='light'] .theme-seg.active {
   background: linear-gradient(135deg, #4b91f8, #2f6df0);
   color: #fff;
 }
-/* 任务执行中的「运行中」按钮：保持满透明度，避免 disabled 样式看成不可用 */
-.btn.primary.is-running:disabled {
-  opacity: 1;
-  cursor: progress;
-}
-/* SQL 错误分析中的「执行中」按钮：灰色不可点；输入框有新内容时变可点，点击入队 */
-.btn.primary.is-queuable {
+/* 任务执行中的「执行中」按钮：灰色，默认保持满透明度（不是禁用态）。
+   鼠标悬停时变红并显示「停止」，点击即停止当前任务。 */
+.btn.primary.is-stoppable {
   background: #64748b;
   border-color: #64748b;
   color: #e2e8f0;
   box-shadow: none;
 }
-.btn.primary.is-queuable:hover {
-  background: #64748b;
-  color: #e2e8f0;
+.btn.primary.is-stoppable:hover {
+  background: linear-gradient(135deg, #f85149, #dc2626);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(248, 81, 73, 0.4);
 }
-.btn.primary.is-queuable:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.btn.primary.is-stoppable .btn-label-stop {
+  display: none;
+}
+.btn.primary.is-stoppable:hover .btn-label-running {
+  display: none;
+}
+.btn.primary.is-stoppable:hover .btn-label-stop {
+  display: inline;
 }
 
 /* 待执行任务队列 */

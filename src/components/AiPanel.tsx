@@ -382,6 +382,8 @@ export function AiPanel({ inputRef }: { inputRef: RefObject<HTMLTextAreaElement>
   const approveAiSelected = useStore((s) => s.approveAiSelected)
   const cancelAi = useStore((s) => s.cancelAi)
   const stopExecution = useStore((s) => s.stopExecution)
+  // 任务执行中（AI 任务运行 / 错误分析）：执行按钮变成「执行中 → 悬停红色停止」的可停止按钮
+  const busy = running || analyzingError
   const resetAi = useStore((s) => s.resetAi)
   const executeAnalyzedSql = useStore((s) => s.executeAnalyzedSql)
   const active = useStore((s) => s.activeConn)
@@ -1466,34 +1468,24 @@ function ModelIcon({ model, name, iconUrl }: { model: string; name: string; icon
             <ContextUsageRing />
           </div>
             {/* 执行按钮始终可见：
-                - 空闲：蓝色「执行」；
-                - AI 任务运行/错误分析：灰色「运行中/执行中」，有输入时可点击入队（不打断当前任务）；
-                - 纯运行中暂无队列语义：保持禁用（停止按钮单独提供）。 */}
+                - 空闲：蓝色「执行」，点击提交；
+                - 任务执行中（AI 任务运行 / 错误分析）：灰色「执行中」，鼠标悬停变红显示「停止」，点击即停止当前任务。
+                  新输入仍可用 Enter 加入待执行队列（见 submit / PromptInput onSubmit）。 */}
             <button
-              className={'btn primary' + (analyzingError ? ' is-queuable' : '') + (running ? ' is-running' : '')}
-              onClick={submit}
-              disabled={
-                !active ||
-                (running && !analyzingError) ||
-                (!text.trim() && attachments.length === 0)
-              }
+              className={'btn primary' + (busy ? ' is-stoppable' : '')}
+              onClick={busy ? () => { void stopExecution() } : submit}
+              disabled={!active || (!busy && (!text.trim() && attachments.length === 0))}
               title={
-                analyzingError
-                  ? t('AI 正在分析错误原因；输入内容后点击可加入待执行队列')
-                  : running
-                    ? t('任务正在执行中')
-                    : active
-                      ? t('执行当前输入')
-                      : t('请先连接数据库')
+                busy
+                  ? t('停止当前正在执行的任务')
+                  : active
+                    ? t('执行当前输入')
+                    : t('请先连接数据库')
               }
             >
-              {analyzingError ? t('执行中') : running ? t('运行中') : t('执行')}
+              <span className="btn-label-running">{busy ? t('执行中') : t('执行')}</span>
+              {busy && <span className="btn-label-stop">{t('停止')}</span>}
             </button>
-            {running && (
-              <button className="btn danger" onClick={stopExecution} title={t('停止当前正在执行的任务')}>
-                {t('停止')}
-              </button>
-            )}
           </div>
       </div>
     </div>
