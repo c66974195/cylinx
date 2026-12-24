@@ -109,6 +109,37 @@ export function splitSqlStatements(input: string, opts: SplitOptions = {}): stri
 }
 
 /**
+ * 跳过语句开头的空白与注释（-- / # / /* *\/），返回首个真实代码位置。
+ * splitSqlStatements 保留前导注释以便报错行号对齐原文，因此所有「首关键字」
+ * 判定都必须先经过本函数，否则带说明头的脚本会被误判为「缺少开头关键字」。
+ */
+export function stripLeadingComments(text: string, hashComments = true): string {
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]
+    const n = text[i + 1]
+    if (/\s/.test(c)) { i++; continue }
+    if (hashComments && c === '#') {
+      while (i < text.length && text[i] !== '\n') i++
+      continue
+    }
+    // MySQL 要求 `--` 后跟空白或行尾才算注释，否则是减法运算符
+    if (c === '-' && n === '-' && (i + 2 >= text.length || /\s/.test(text[i + 2]))) {
+      while (i < text.length && text[i] !== '\n') i++
+      continue
+    }
+    if (c === '/' && n === '*') {
+      const end = text.indexOf('*/', i + 2)
+      if (end < 0) break // 未闭合块注释交给后续语法检查处理
+      i = end + 2
+      continue
+    }
+    break
+  }
+  return text.slice(i)
+}
+
+/**
  * 把「一条多表 TRUNCATE」拆成多条单表 TRUNCATE。
  * MySQL 的 TRUNCATE 一次只能清理一张表（TRUNCATE TABLE t1, t2 语法报错），
  * 而模型常生成逗号分隔的多表语句。这里在【执行前】兜底拆分，让每条都能真正执行。

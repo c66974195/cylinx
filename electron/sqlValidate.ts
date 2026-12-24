@@ -11,7 +11,7 @@
  *  - 首关键字在白名单内；
  *  - SELECT 后不能直接跟 FROM（漏写列）。
  */
-import { splitSqlStatements, type SplitOptions } from './sqlSplit'
+import { splitSqlStatements, stripLeadingComments, type SplitOptions } from './sqlSplit'
 
 /** 允许作为语句开头的关键字（大小写不敏感） */
 const LEAD_KEYWORDS = new Set([
@@ -37,8 +37,9 @@ export function validateSqlScript(sql: string, opts: SplitOptions = {}): SqlVali
   if (statements.length === 0) {
     return { ok: false, error: 'SQL 内容为空（或只有注释）', statements }
   }
+  const hashComments = opts.hashComments !== false
   for (let i = 0; i < statements.length; i++) {
-    const err = validateStatement(statements[i])
+    const err = validateStatement(statements[i], hashComments)
     if (err) {
       return { ok: false, error: `第 ${i + 1} 条语句：${err}`, statements }
     }
@@ -47,7 +48,7 @@ export function validateSqlScript(sql: string, opts: SplitOptions = {}): SqlVali
 }
 
 /** 校验单条语句，返回错误文本；通过返回 null */
-export function validateStatement(stmt: string): string | null {
+export function validateStatement(stmt: string, hashComments = true): string | null {
   const text = stmt.trim()
   if (!text) return '语句为空'
 
@@ -57,12 +58,13 @@ export function validateStatement(stmt: string): string | null {
     return scan.parenDelta > 0 ? '括号未闭合（缺少右括号）' : '括号不匹配（缺少左括号）'
   }
 
-  const m = text.match(/^([A-Za-z_][A-Za-z0-9_]*)/)
+  const code = stripLeadingComments(text, hashComments)
+  const m = code.match(/^([A-Za-z_][A-Za-z0-9_]*)/)
   const first = (m?.[1] ?? '').toUpperCase()
   if (!first) return '语句缺少开头关键字'
   if (!LEAD_KEYWORDS.has(first)) return `无法识别的语句开头「${first}」`
   // SELECT 与 FROM 之间必须有内容（列或 *）
-  if (/^SELECT\s+(?:ALL\s+|DISTINCT\s+)?FROM\b/i.test(text)) {
+  if (/^SELECT\s+(?:ALL\s+|DISTINCT\s+)?FROM\b/i.test(code)) {
     return 'SELECT 缺少列，应写成 SELECT 列名/* FROM …'
   }
   return null

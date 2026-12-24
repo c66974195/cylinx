@@ -17,7 +17,7 @@
 
 import type { DbType } from './dialect'
 import { quoteIdent } from './dialect'
-import { splitSqlStatements } from './sqlSplit'
+import { splitSqlStatements, stripLeadingComments } from './sqlSplit'
 import type { FilterRule } from '../src/types'
 
 /** 表头排序状态：升序 / 降序。null 表示无排序，按 SQL 默认顺序 */
@@ -442,7 +442,7 @@ export function buildPaginatedSql(
       // SQL Server 的 OFFSET/FETCH 必须有 ORDER BY；缺失时补一个稳定占位排序。
       // DISTINCT 查询不能对不在选择列表里的表达式排序，改用 ORDER BY 1（首列）。
       const hasOrder = /\border\s+by\b/i.test(masked)
-      const isDistinct = /^\s*select\s+distinct\b/i.test(masked)
+      const isDistinct = /^\s*select\s+distinct\b/i.test(stripLeadingComments(masked, hashOpts(type).hashComments))
       const ordered = hasOrder
         ? noTop
         : `${noTop} ORDER BY ${isDistinct ? '1' : '(SELECT 0)'}`
@@ -472,5 +472,6 @@ export function isPageableQuery(sql: string, type: DbType, statements?: string[]
   if (type === 'redis' || type === 'mongodb') return false
   const stmts = statements ?? splitSqlStatements(sql, hashOpts(type))
   if (stmts.length !== 1) return false
-  return /^\s*(select|with)\b/i.test(maskLiterals(stmts[0], hashOpts(type)))
+  const opts = hashOpts(type)
+  return /^\s*(select|with)\b/i.test(stripLeadingComments(maskLiterals(stmts[0], opts), opts.hashComments))
 }

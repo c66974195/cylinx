@@ -14,6 +14,7 @@ import {
   savedPasswordOf
 } from './db'
 import { splitSqlStatements, splitMultiTableTruncate } from './sqlSplit'
+import { validateSqlScript } from './sqlValidate'
 import { buildTableBatchSql, TABLE_BATCH_LABEL } from './tableBatchSql'
 import {
   buildPaginatedSql, isPageableQuery, stripPagination, stripOrderBy, maskLiterals, maskTopLevel, applySort, stripTrailingLineComment, buildFallbackCountSql
@@ -35,7 +36,7 @@ import path from 'node:path'
 import net from 'node:net'
 import { extractSuggestedSql } from '../src/sqlExtract'
 import { shouldSkipAiAnalysis } from '../src/sqlError'
-import { formatDateTimeValue, isContinueCommand, buildContinuePrompt } from '../src/util'
+import { formatDateTimeValue, isContinueCommand, buildContinuePrompt, looksLikeSql } from '../src/util'
 import {
   diagnoseSql,
   collectSqlRefs,
@@ -675,6 +676,47 @@ console.log('— 14. MySQL 多语句脚本：拆分 / 只读校验 / 逐条执�
   }
   ok('失败能定位到具体第几条语句',
     /第 2\/3 条语句执行失败/.test(errMsg) && /Table b is locked/.test(errMsg))
+}
+
+console.log('— 14b. 带备注的 SQL：注释头 + 中文 COMMENT 直走 SQL 而非大模型 —')
+{
+  // 用户实测脚本形态：多行 -- 中文注释头 + 中文 COMMENT + 尾部注释掉的 INSERT
+  const commentedCreate = [
+    '-- ============================================================',
+    '-- 事件预警规则表：e_warning_rule',
+    '-- 对应事件预警页「数据验证」按钮后新增的「预警规则」页面：',
+    '--   规则列表（序号、规则名称、规则内容、操作[修改/删除]）的增删改查。',
+    '-- 说明：本项目未启用 Flyway/Liquibase，本文件为手工参考脚本，',
+    '--       需在目标库（uygur_project）手工执行。',
+    '-- ============================================================',
+    '',
+    'CREATE TABLE IF NOT EXISTS `e_warning_rule` (',
+    "  `rule_id` INT NOT NULL AUTO_INCREMENT COMMENT '规则编号，主键自增',",
+    "  `rule_name` VARCHAR(128) NOT NULL COMMENT '规则名称',",
+    "  `is_enable` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用：1-启用 / 0-停用',",
+    '  PRIMARY KEY (`rule_id`) USING BTREE',
+    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='事件预警规则表';",
+    '',
+    '-- 可选：初始规则示例（按需执行）',
+    "-- INSERT INTO `e_warning_rule` (`rule_name`) VALUES ('巡逻频次异常');"
+  ].join('\n')
+  const v = validateSqlScript(commentedCreate, { hashComments: true })
+  ok('带中文注释头的建表脚本判为 SQL（不交给大模型）', looksLikeSql(commentedCreate) === true)
+  ok('带中文注释头的建表脚本通过静态校验', v.ok === true && v.statements.length === 1)
+  ok('纯注释脚本仍被静态校验拒绝',
+    validateSqlScript('-- 只有注释\n/* 再注释 */', { hashComments: true }).ok === false)
+  ok('块注释头 + 中文与 SQL 混排仍判为 SQL',
+    looksLikeSql('/* 中文说明 */ SELECT 1') === true &&
+    validateSqlScript('/* 中文说明 */ SELECT 1', { hashComments: true }).ok === true)
+  ok('字符串字面量中的 -- / # / /* 不被误当注释',
+    looksLikeSql("SELECT 'a--b # c /* d' AS x FROM t") === true &&
+    validateSqlScript("SELECT 'a--b # c /* d' AS x", { hashComments: true }).ok === true)
+  ok('注释头后仍跟中文指令时交给大模型（不破坏分流边界）',
+    looksLikeSql('-- 说明\nSELECT 1; 清理这些数据') === false)
+  ok('带注释头的 SELECT 仍走数据库层分页',
+    isPageableQuery('-- 查询用户\nSELECT * FROM users', 'mysql') === true &&
+    /LIMIT 10 OFFSET 0/.test(buildPaginatedSql('-- 查询用户\nSELECT * FROM users', 'mysql', 0, 10).dataSql))
+  ok('带注释头的 CREATE 不会被当分页查询', isPageableQuery(commentedCreate, 'mysql') === false)
 }
 
 console.log('— 15. 空回复文案：不再显示「（未返回内容）」—')

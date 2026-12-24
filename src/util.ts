@@ -40,12 +40,60 @@ const SQL_KEYWORDS = new Set([
   'MERGE'
 ])
 
+/**
+ * 词法扫描生成 SQL 骨架：注释整体丢弃、字符串/引号标识符的内容整体替换为空引号占位。
+ * 相比正则先删注释再删字符串，这样字符串里的 `--` / `#` / `/*` 不会被误当注释，
+ * 避免引号配对被破坏后中文残留导致带备注的建表脚本被误判为自然语言。
+ */
+function sqlSkeleton(input: string): string {
+  let out = ''
+  let state: 'code' | 'single' | 'double' | 'backtick' | 'lineComment' | 'blockComment' = 'code'
+  let i = 0
+  while (i < input.length) {
+    const c = input[i]
+    const n = input[i + 1]
+    if (state === 'lineComment') {
+      if (c === '\n') { state = 'code'; out += '\n' }
+      i++
+      continue
+    }
+    if (state === 'blockComment') {
+      if (c === '*' && n === '/') { state = 'code'; out += ' '; i += 2 }
+      else i++
+      continue
+    }
+    if (state !== 'code') {
+      const quote = state === 'single' ? "'" : state === 'double' ? '"' : '`'
+      if (c === '\\' && state !== 'backtick' && i + 1 < input.length) { i += 2; continue }
+      if (c === quote) {
+        if (n === quote) { i += 2; continue }
+        state = 'code'
+      }
+      i++
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      state = c === "'" ? 'single' : c === '"' ? 'double' : 'backtick'
+      out += c + c // 仅保留一对空引号占位，字面量内容（含中文与伪注释符）全部丢弃
+      i++
+      continue
+    }
+    if (isDashDashComment(c, n, i, input)) { state = 'lineComment'; out += ' '; i += 2; continue }
+    if (c === '#') { state = 'lineComment'; out += ' '; i++; continue }
+    if (c === '/' && n === '*' && input[i + 2] !== '!') { state = 'blockComment'; out += ' '; i += 2; continue }
+    out += c
+    i++
+  }
+  return out
+}
+
+/** MySQL 要求 `--` 后跟空白或行尾才算注释，否则是减法运算符 */
+function isDashDashComment(c: string, n: string, i: number, input: string): boolean {
+  return c === '-' && n === '-' && (i + 2 >= input.length || /\s/.test(input[i + 2]))
+}
+
 export function looksLikeSql(input: string): boolean {
-  const cleaned = input
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/--[^\n]*/g, ' ')
-    .replace(/#[^\n]*/g, ' ')
-    .trim()
+  const cleaned = sqlSkeleton(input).trim()
   if (!cleaned) return false
   const firstToken = cleaned.split(/\s+/)[0].replace(/[;`]/g, '').toUpperCase()
   if (!SQL_KEYWORDS.has(firstToken)) return false
@@ -53,14 +101,9 @@ export function looksLikeSql(input: string): boolean {
   // "...; 清理通过这个sql插入的数据"），应整段交给 AI 而不是直接执行。
   // 做法：去掉注释、字符串字面量与分号后，看剩余内容是否仍是 SQL 语法能解释的。
   // 简单而稳妥的判据：最后一个分号之后若还有非空文本，几乎必然是额外指令。
-  let inSingle = false
-  let inDouble = false
   let lastSemicolon = -1
   for (let i = 0; i < cleaned.length; i++) {
-    const ch = cleaned[i]
-    if (ch === "'" && !inDouble) inSingle = !inSingle
-    else if (ch === '"' && !inSingle) inDouble = !inDouble
-    else if (ch === ';' && !inSingle && !inDouble) lastSemicolon = i
+    if (cleaned[i] === ';') lastSemicolon = i
   }
   if (lastSemicolon >= 0) {
     const tail = cleaned.slice(lastSemicolon + 1).trim()
@@ -68,10 +111,8 @@ export function looksLikeSql(input: string): boolean {
     if (tail) return false
   }
   // 没有分号但语句中间含有明显的自然语言连接词（中文"请/帮我/这个/清理"等），也交给 AI
-  const stripped = cleaned
-    .replace(/'(?:[^']|'')*'/g, "''") // 字符串字面量
-    .replace(/"(?:[^"]|"")*"/g, '""') // 双引号标识符
-  if (/[\u4e00-\u9fa5]/.test(stripped)) return false
+  // 注释、字符串与标识符内容已在 sqlSkeleton 中剔除，此处仅剩真实 SQL 骨架
+  if (/[\u4e00-\u9fa5]/.test(cleaned)) return false
   return true
 }
 
